@@ -38,3 +38,6 @@ application-local.properties
 # Temporary files
 *.tmp
 *.bak
+
+# Data directory (H2 database, books, covers)
+data/
