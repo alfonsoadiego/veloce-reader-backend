@@ -19,17 +19,16 @@ build:
   stage: build
   image: maven:3.9-eclipse-temurin-24
   script:
-    - mvn verify -B
+    # Unit tests only - integration tests need Docker (run locally)
+    - mvn package -B
   artifacts:
     when: always
     paths:
       - target/*.jar
       - target/surefire-reports/
-      - target/failsafe-reports/
     reports:
       junit:
         - target/surefire-reports/*.xml
-        - target/failsafe-reports/*.xml
     expire_in: 7 days
 
 # ============================================
