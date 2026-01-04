@@ -1,5 +1,4 @@
 stages:
-  - test
   - build
   - push
 
@@ -7,67 +6,37 @@ variables:
   MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
   IMAGE_NAME: $CI_REGISTRY_IMAGE
 
-# Cache Maven dependencies between pipelines
 cache:
   key: maven-$CI_COMMIT_REF_SLUG
   paths:
     - .m2/repository/
 
 # ============================================
-# TEST STAGE
+# BUILD STAGE - Test + Package in one step
 # ============================================
 
-test:unit:
-  stage: test
-  image: maven:3.9-eclipse-temurin-24
-  script:
-    - mvn test -B
-  artifacts:
-    when: always
-    reports:
-      junit:
-        - target/surefire-reports/*.xml
-    paths:
-      - target/surefire-reports/
-    expire_in: 7 days
-
-# Integration tests disabled - requires DinD which doesn't work well in K8s runner
-# Enable when you have a shell runner or proper DinD setup
-# test:integration:
-#   stage: test
-#   image: maven:3.9-eclipse-temurin-24
-#   services:
-#     - docker:dind
-#   variables:
-#     DOCKER_HOST: tcp://docker:2375
-#     DOCKER_TLS_CERTDIR: ""
-#     TESTCONTAINERS_RYUK_DISABLED: "true"
-#   script:
-#     - mvn verify -DskipUnitTests -B
-#   rules:
-#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-# ============================================
-# BUILD STAGE
-# ============================================
-
-build:jar:
+build:
   stage: build
   image: maven:3.9-eclipse-temurin-24
   script:
-    - mvn package -DskipTests -B
+    - mvn verify -B
   artifacts:
+    when: always
     paths:
       - target/*.jar
-    expire_in: 1 day
-  needs:
-    - test:unit
+      - target/surefire-reports/
+      - target/failsafe-reports/
+    reports:
+      junit:
+        - target/surefire-reports/*.xml
+        - target/failsafe-reports/*.xml
+    expire_in: 7 days
 
 # ============================================
-# PUSH STAGE - Kaniko for HTTP registry
+# PUSH STAGE - Kaniko builds image with pre-built JAR
 # ============================================
 
-push:docker:
+push:
   stage: push
   image:
     name: gcr.io/kaniko-project/executor:v1.19.2-debug
@@ -84,12 +53,12 @@ push:docker:
         --insecure
         --skip-tls-verify
   needs:
-    - build:jar
+    - build
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
 
-# Tag releases with semver
-push:docker:release:
+push:release:
   stage: push
   image:
     name: gcr.io/kaniko-project/executor:v1.19.2-debug
@@ -104,6 +73,6 @@ push:docker:release:
         --insecure
         --skip-tls-verify
   needs:
-    - test:unit
+    - build
   rules:
     - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
