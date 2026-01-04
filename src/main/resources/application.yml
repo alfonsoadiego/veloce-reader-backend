@@ -40,7 +40,36 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,mappings,configprops,env,beans,conditions,loggers
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+    env:
+      show-values: when_authorized
+    configprops:
+      show-values: when_authorized
+  info:
+    env:
+      enabled: true
+    build:
+      enabled: true
+    git:
+      enabled: true
+      mode: full
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: Veloce Reader - RSVP EPUB Reader Backend
+    version: 1.0.0
+  api:
+    version: v1
+  endpoints:
+    books: /api/books
+    reader: /api/reader
+    opds: /api/opds
 
 ---
 spring:

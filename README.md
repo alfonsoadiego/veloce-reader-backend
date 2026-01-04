@@ -153,6 +153,21 @@ docker build -t veloce-reader-backend .
 docker run -p 8080:8080 veloce-reader-backend
 ```
 
+## Actuator Endpoints
+
+| Endpoint | Descripción |
+|----------|-------------|
+| `GET /actuator` | Lista todos los endpoints disponibles |
+| `GET /actuator/health` | Estado de salud de la aplicación |
+| `GET /actuator/info` | Información de la aplicación |
+| `GET /actuator/metrics` | Métricas de la aplicación |
+| `GET /actuator/mappings` | Todos los endpoints REST mapeados |
+| `GET /actuator/configprops` | Propiedades de configuración |
+| `GET /actuator/env` | Variables de entorno |
+| `GET /actuator/beans` | Beans de Spring cargados |
+| `GET /actuator/conditions` | Condiciones de auto-configuración |
+| `GET /actuator/loggers` | Configuración de loggers |
+
 ## Configuración
 
 ### application.yml
