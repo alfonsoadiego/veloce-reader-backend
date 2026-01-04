@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: veloce-reader
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secret.yaml
+  - deployment.yaml
+  - service.yaml
+  # - ingress.yaml  # Uncomment when ready for Ingress
+
+commonLabels:
+  app.kubernetes.io/part-of: veloce-reader
+  app.kubernetes.io/managed-by: kustomize
+
+# Customize these for your environment
+# images:
+#   - name: registry.gitlab.example.com/apps/veloce-reader/veloce-reader-backend
+#     newName: your-registry/veloce-reader-backend
+#     newTag: v1.0.0

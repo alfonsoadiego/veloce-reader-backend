@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: veloce-reader-backend
+  namespace: veloce-reader
+  labels:
+    app.kubernetes.io/name: veloce-reader
+    app.kubernetes.io/component: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: veloce-reader
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: veloce-reader
+        app.kubernetes.io/component: backend
+    spec:
+      securityContext:
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+      containers:
+        - name: backend
+          # Update with your GitLab registry path
+          image: registry.gitlab.example.com/apps/veloce-reader/veloce-reader-backend:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: veloce-reader-config
+            - secretRef:
+                name: veloce-reader-secret
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 45
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: book-storage
+              mountPath: /data
+      volumes:
+        # Ephemeral storage - books lost on pod restart
+        # Use PVC if persistence needed
+        - name: book-storage
+          emptyDir:
+            sizeLimit: 2Gi
+      imagePullSecrets:
+        - name: gitlab-registry-secret

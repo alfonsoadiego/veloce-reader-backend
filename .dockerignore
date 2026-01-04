@@ -1,0 +1,42 @@
+# Git
+.git
+.gitignore
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+*.swp
+*.swo
+
+# Build artifacts (we build fresh in Docker)
+target/
+
+# Local data
+data/
+
+# Logs
+*.log
+logs/
+
+# Test results
+surefire-reports/
+failsafe-reports/
+
+# Documentation
+README.md
+*.md
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# CI/CD
+.gitlab-ci.yml
+
+# K8s
+k8s/

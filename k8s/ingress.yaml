@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: veloce-reader-backend
+  namespace: veloce-reader
+  labels:
+    app.kubernetes.io/name: veloce-reader
+    app.kubernetes.io/component: backend
+  annotations:
+    # Adjust based on your ingress controller
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: veloce-api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: veloce-reader-backend
+                port:
+                  number: 8080
+  # Uncomment for TLS
+  # tls:
+  #   - hosts:
+  #       - veloce-api.example.com
+  #     secretName: veloce-tls-secret

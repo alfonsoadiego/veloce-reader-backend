@@ -1,0 +1,112 @@
+stages:
+  - test
+  - build
+  - push
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+  DOCKER_IMAGE: $CI_REGISTRY_IMAGE
+  DOCKER_TAG: $CI_COMMIT_SHORT_SHA
+
+# Cache Maven dependencies between pipelines
+cache:
+  key: maven-$CI_COMMIT_REF_SLUG
+  paths:
+    - .m2/repository/
+
+# ============================================
+# TEST STAGE
+# ============================================
+
+test:unit:
+  stage: test
+  image: maven:3.9-eclipse-temurin-24
+  script:
+    - mvn test -B
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - target/surefire-reports/*.xml
+    paths:
+      - target/surefire-reports/
+    expire_in: 7 days
+
+test:integration:
+  stage: test
+  image: maven:3.9-eclipse-temurin-24
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    TESTCONTAINERS_RYUK_DISABLED: "true"
+  script:
+    - mvn verify -DskipUnitTests -B
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - target/failsafe-reports/*.xml
+    paths:
+      - target/failsafe-reports/
+    expire_in: 7 days
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# ============================================
+# BUILD STAGE
+# ============================================
+
+build:jar:
+  stage: build
+  image: maven:3.9-eclipse-temurin-24
+  script:
+    - mvn package -DskipTests -B
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 day
+  needs:
+    - test:unit
+
+# ============================================
+# PUSH STAGE - Docker image to GitLab Registry
+# ============================================
+
+push:docker:
+  stage: push
+  image: docker:24
+  services:
+    - docker:dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - docker build -t $DOCKER_IMAGE:$DOCKER_TAG -t $DOCKER_IMAGE:latest .
+    - docker push $DOCKER_IMAGE:$DOCKER_TAG
+    - docker push $DOCKER_IMAGE:latest
+  needs:
+    - build:jar
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Tag releases with semver
+push:docker:release:
+  stage: push
+  image: docker:24
+  services:
+    - docker:dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - docker build -t $DOCKER_IMAGE:$CI_COMMIT_TAG .
+    - docker push $DOCKER_IMAGE:$CI_COMMIT_TAG
+  needs:
+    - test:unit
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/

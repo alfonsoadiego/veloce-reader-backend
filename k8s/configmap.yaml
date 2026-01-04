@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: veloce-reader-config
+  namespace: veloce-reader
+  labels:
+    app.kubernetes.io/name: veloce-reader
+    app.kubernetes.io/component: backend
+data:
+  SPRING_PROFILES_ACTIVE: "prod"
+  VELOCE_STORAGE_BOOKS_PATH: "/data/books"
+  VELOCE_STORAGE_COVERS_PATH: "/data/covers"
+  # Database config - override with your PostgreSQL instance
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/veloce_reader"

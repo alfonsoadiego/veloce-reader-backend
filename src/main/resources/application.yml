@@ -46,10 +46,17 @@ management:
     health:
       show-details: always
       show-components: always
+      probes:
+        enabled: true
     env:
       show-values: when_authorized
     configprops:
       show-values: when_authorized
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
   info:
     env:
       enabled: true
@@ -78,7 +85,7 @@ spring:
       on-profile: prod
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/veloce_reader
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/veloce_reader}
     driver-class-name: org.postgresql.Driver
     username: ${DB_USERNAME:veloce}
     password: ${DB_PASSWORD:veloce}
@@ -86,3 +93,26 @@ spring:
   h2:
     console:
       enabled: false
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+veloce:
+  storage:
+    books-path: ${VELOCE_STORAGE_BOOKS_PATH:/data/books}
+    covers-path: ${VELOCE_STORAGE_COVERS_PATH:/data/covers}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+      show-components: when_authorized
+    env:
+      show-values: never
+    configprops:
+      show-values: never

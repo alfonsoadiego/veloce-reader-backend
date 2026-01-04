@@ -1,5 +1,5 @@
 # Stage 1: Build with Maven
-FROM maven:3.9-eclipse-temurin-21 AS builder
+FROM maven:3.9-eclipse-temurin-24 AS builder
 
 WORKDIR /app
 
@@ -12,11 +12,11 @@ RUN mvn dependency:go-offline -B
 # Copy source code
 COPY src ./src
 
-# Build the application (skip tests for faster builds)
+# Build the application (skip tests - they run in CI)
 RUN mvn package -DskipTests -B
 
 # Stage 2: Runtime with minimal JRE
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:24-jre-alpine
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ WORKDIR /app
 RUN addgroup -g 1001 veloce && \
     adduser -u 1001 -G veloce -D veloce
 
-# Create data directories
+# Create data directories (ephemeral by default, can mount PV if needed)
 RUN mkdir -p /data/books /data/covers && \
     chown -R veloce:veloce /data
 
@@ -40,9 +40,15 @@ USER veloce
 # Expose Spring Boot default port
 EXPOSE 8080
 
-# Health check
+# Health check using actuator
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD wget -q --spider http://localhost:8080/actuator/health || exit 1
 
-# Run the application
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# JVM tuning for containers
+ENV JAVA_OPTS="-XX:+UseContainerSupport \
+    -XX:MaxRAMPercentage=75.0 \
+    -XX:InitialRAMPercentage=50.0 \
+    -Djava.security.egd=file:/dev/./urandom"
+
+# Run the application with production profile
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
