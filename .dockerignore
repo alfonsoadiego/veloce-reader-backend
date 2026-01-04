@@ -12,8 +12,17 @@
 *.swp
 *.swo
 
-# Build artifacts (we build fresh in Docker)
-target/
+# Source code (JAR already built)
+src/
+pom.xml
+
+# Exclude target except JARs
+target/classes/
+target/test-classes/
+target/generated-sources/
+target/maven-status/
+target/surefire-reports/
+target/failsafe-reports/
 
 # Local data
 data/
@@ -21,10 +30,6 @@ data/
 # Logs
 *.log
 logs/
-
-# Test results
-surefire-reports/
-failsafe-reports/
 
 # Documentation
 README.md
