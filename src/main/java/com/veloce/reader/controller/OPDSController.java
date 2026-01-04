@@ -1,0 +1,155 @@
+package com.veloce.reader.controller;
+
+import com.veloce.reader.dto.request.OPDSConfigRequest;
+import com.veloce.reader.dto.response.OPDSCatalogResponse;
+import com.veloce.reader.dto.response.OPDSConfigResponse;
+import com.veloce.reader.dto.response.OPDSEntryResponse;
+import com.veloce.reader.service.OPDSClientService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+/**
+ * REST Controller for OPDS (Open Publication Distribution System) operations.
+ * Provides endpoints for configuring, browsing, and importing from OPDS servers.
+ *
+ * <p>Endpoints:
+ * <ul>
+ *   <li>POST /api/opds/configure - Configure OPDS server connection</li>
+ *   <li>GET /api/opds/configuration - Get current configuration</li>
+ *   <li>DELETE /api/opds/configuration - Clear OPDS configuration</li>
+ *   <li>GET /api/opds/catalog - Get OPDS catalog</li>
+ *   <li>GET /api/opds/search - Search OPDS catalog</li>
+ *   <li>GET /api/opds/entry/{id} - Get specific entry details</li>
+ *   <li>POST /api/opds/import/{id} - Import book from OPDS</li>
+ * </ul>
+ */
+@RestController
+@RequestMapping("/api/opds")
+@RequiredArgsConstructor
+@Slf4j
+public class OPDSController {
+
+    private final OPDSClientService opdsClientService;
+
+    /**
+     * Configure the OPDS server connection.
+     * Tests the connection and saves the configuration.
+     *
+     * @param request OPDS configuration containing server URL and optional credentials
+     * @return Configuration status including connection test result
+     */
+    @PostMapping("/configure")
+    public ResponseEntity<OPDSConfigResponse> configure(@Valid @RequestBody OPDSConfigRequest request) {
+        log.info("Received OPDS configuration request for URL: {}", request.getUrl());
+        OPDSConfigResponse response = opdsClientService.configure(request);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Get the current OPDS configuration status.
+     *
+     * @return Current configuration status
+     */
+    @GetMapping("/configuration")
+    public ResponseEntity<OPDSConfigResponse> getConfiguration() {
+        OPDSConfigResponse response = opdsClientService.getConfiguration();
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Clear the OPDS configuration.
+     *
+     * @return Empty response on success
+     */
+    @DeleteMapping("/configuration")
+    public ResponseEntity<Void> clearConfiguration() {
+        log.info("Clearing OPDS configuration");
+        opdsClientService.clearConfiguration();
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Get the OPDS catalog.
+     *
+     * @param path Optional path within the catalog (for navigation)
+     * @return Catalog response with entries
+     */
+    @GetMapping("/catalog")
+    public ResponseEntity<OPDSCatalogResponse> getCatalog(
+            @RequestParam(required = false) String path) {
+        log.debug("Fetching OPDS catalog, path: {}", path);
+        OPDSCatalogResponse response = opdsClientService.getCatalog(path);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Search the OPDS catalog.
+     *
+     * @param q Search query string
+     * @return Catalog response with matching entries
+     */
+    @GetMapping("/search")
+    public ResponseEntity<OPDSCatalogResponse> search(@RequestParam String q) {
+        log.debug("Searching OPDS catalog with query: {}", q);
+        OPDSCatalogResponse response = opdsClientService.search(q);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Get details for a specific OPDS entry.
+     *
+     * @param id The ID of the OPDS entry
+     * @return Entry details
+     */
+    @GetMapping("/entry/{id}")
+    public ResponseEntity<OPDSEntryResponse> getEntry(@PathVariable String id) {
+        log.debug("Fetching OPDS entry: {}", id);
+        OPDSEntryResponse response = opdsClientService.getEntry(id);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Import a book from the OPDS server to the local library.
+     *
+     * @param id The ID of the OPDS entry to import
+     * @return Response containing the local book ID
+     */
+    @PostMapping("/import/{id}")
+    public ResponseEntity<Map<String, Long>> importBook(@PathVariable String id) {
+        log.info("Importing book from OPDS: {}", id);
+        Long bookId = opdsClientService.importBook(id);
+        return ResponseEntity.ok(Map.of("bookId", bookId));
+    }
+
+    /**
+     * Test connection to an OPDS server without saving configuration.
+     *
+     * @param request OPDS configuration to test
+     * @return Response indicating whether connection was successful
+     */
+    @PostMapping("/test-connection")
+    public ResponseEntity<Map<String, Object>> testConnection(@Valid @RequestBody OPDSConfigRequest request) {
+        log.debug("Testing OPDS connection to: {}", request.getUrl());
+        try {
+            boolean success = opdsClientService.testConnection(
+                    request.getUrl(),
+                    request.getUsername(),
+                    request.getPassword()
+            );
+            return ResponseEntity.ok(Map.of(
+                    "success", success,
+                    "message", success ? "Connection successful" : "Connection failed"
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.ok(Map.of(
+                    "success", false,
+                    "message", e.getMessage()
+            ));
+        }
+    }
+}

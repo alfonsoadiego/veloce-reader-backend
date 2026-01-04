@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: veloce-reader
+  profiles:
+    active: dev
+
+  datasource:
+    url: jdbc:h2:file:./data/veloce-reader
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+server:
+  port: 8080
+
+veloce:
+  storage:
+    books-path: ./data/books
+    covers-path: ./data/covers
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/veloce_reader
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:veloce}
+    password: ${DB_PASSWORD:veloce}
+
+  h2:
+    console:
+      enabled: false

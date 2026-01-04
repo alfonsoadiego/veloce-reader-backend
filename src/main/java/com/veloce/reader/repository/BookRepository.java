@@ -1,0 +1,30 @@
+package com.veloce.reader.repository;
+
+import com.veloce.reader.domain.entity.Book;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+/**
+ * Repository for Book entity operations.
+ */
+@Repository
+public interface BookRepository extends JpaRepository<Book, String> {
+
+    /**
+     * Finds a book by its file hash.
+     *
+     * @param fileHash The SHA-256 hash of the book file
+     * @return Optional containing the book if found
+     */
+    Optional<Book> findByFileHash(String fileHash);
+
+    /**
+     * Checks if a book with the given file hash exists.
+     *
+     * @param fileHash The SHA-256 hash of the book file
+     * @return true if a book with this hash exists
+     */
+    boolean existsByFileHash(String fileHash);
+}

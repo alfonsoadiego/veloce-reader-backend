@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: veloce-reader-integration-test
+
+  # Database configuration is handled by Testcontainers @ServiceConnection
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+server:
+  port: 0  # Random port for tests
+
+veloce:
+  storage:
+    books-path: ${java.io.tmpdir}/veloce-reader-test/books
+    covers-path: ${java.io.tmpdir}/veloce-reader-test/covers
+
+logging:
+  level:
+    com.veloce.reader: DEBUG
+    org.springframework.web: DEBUG
+    org.hibernate.SQL: DEBUG

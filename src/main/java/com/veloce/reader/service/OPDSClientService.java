@@ -1,0 +1,677 @@
+package com.veloce.reader.service;
+
+import com.veloce.reader.domain.entity.UserSettings;
+import com.veloce.reader.domain.model.OPDSFeed;
+import com.veloce.reader.dto.request.OPDSConfigRequest;
+import com.veloce.reader.dto.response.OPDSCatalogResponse;
+import com.veloce.reader.dto.response.OPDSConfigResponse;
+import com.veloce.reader.dto.response.OPDSEntryResponse;
+import com.veloce.reader.exception.OPDSConnectionException;
+import com.veloce.reader.exception.OPDSEntryNotFoundException;
+import com.veloce.reader.exception.OPDSNotConfiguredException;
+import com.veloce.reader.exception.OPDSParseException;
+import com.veloce.reader.repository.UserSettingsRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
+
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.StringReader;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+/**
+ * Service for OPDS catalog operations using Spring WebClient.
+ * Parses OPDS Atom feeds and provides catalog browsing and search capabilities.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class OPDSClientService {
+
+    private static final String ATOM_NS = "http://www.w3.org/2005/Atom";
+    private static final String OPDS_NS = "http://opds-spec.org/2010/catalog";
+    private static final String OPENSEARCH_NS = "http://a9.com/-/spec/opensearch/1.1/";
+    private static final String DC_NS = "http://purl.org/dc/terms/";
+
+    private static final String REL_ACQUISITION = "http://opds-spec.org/acquisition";
+    private static final String REL_IMAGE = "http://opds-spec.org/image";
+    private static final String REL_THUMBNAIL = "http://opds-spec.org/image/thumbnail";
+    private static final String REL_SEARCH = "search";
+    private static final String REL_NEXT = "next";
+    private static final String REL_PREVIOUS = "previous";
+    private static final String REL_FIRST = "first";
+    private static final String REL_LAST = "last";
+    private static final String REL_SELF = "self";
+    private static final String REL_SUBSECTION = "subsection";
+
+    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+
+    private final UserSettingsRepository userSettingsRepository;
+    private final WebClient.Builder webClientBuilder;
+
+
+    @Transactional
+    public OPDSConfigResponse configure(OPDSConfigRequest request) {
+        log.info("Configuring OPDS server: {}", request.getUrl());
+
+        // Test connection first
+        boolean connectionSuccess = false;
+        String connectionError = null;
+
+        try {
+            connectionSuccess = testConnection(request.getUrl(), request.getUsername(), request.getPassword());
+        } catch (Exception e) {
+            connectionError = e.getMessage();
+            log.warn("Failed to connect to OPDS server: {}", e.getMessage());
+        }
+
+        // Save configuration regardless of connection test
+        UserSettings settings = userSettingsRepository.getOrCreateSettings();
+        settings.setOpdsUrl(normalizeUrl(request.getUrl()));
+        settings.setOpdsUsername(request.getUsername());
+        settings.setOpdsPassword(request.getPassword());
+        settings.setOpdsServerName(request.getServerName() != null ? request.getServerName() : extractServerName(request.getUrl()));
+        settings.setOpdsEnabled(connectionSuccess);
+
+        if (connectionSuccess) {
+            settings.setOpdsLastSync(Instant.now());
+        }
+
+        userSettingsRepository.save(settings);
+
+        return OPDSConfigResponse.builder()
+                .configured(connectionSuccess)
+                .url(settings.getOpdsUrl())
+                .serverName(settings.getOpdsServerName())
+                .authConfigured(settings.getOpdsUsername() != null && !settings.getOpdsUsername().isEmpty())
+                .username(settings.getOpdsUsername())
+                .lastSync(settings.getOpdsLastSync())
+                .connectionSuccessful(connectionSuccess)
+                .connectionError(connectionError)
+                .build();
+    }
+
+
+    public OPDSConfigResponse getConfiguration() {
+        Optional<UserSettings> settingsOpt = userSettingsRepository.getSettings();
+
+        if (settingsOpt.isEmpty() || settingsOpt.get().getOpdsUrl() == null) {
+            return OPDSConfigResponse.builder()
+                    .configured(false)
+                    .build();
+        }
+
+        UserSettings settings = settingsOpt.get();
+        return OPDSConfigResponse.builder()
+                .configured(settings.getOpdsEnabled() != null && settings.getOpdsEnabled())
+                .url(settings.getOpdsUrl())
+                .serverName(settings.getOpdsServerName())
+                .authConfigured(settings.getOpdsUsername() != null && !settings.getOpdsUsername().isEmpty())
+                .username(settings.getOpdsUsername())
+                .lastSync(settings.getOpdsLastSync())
+                .build();
+    }
+
+
+    public OPDSCatalogResponse getCatalog() {
+        return getCatalog(null);
+    }
+
+
+    public OPDSCatalogResponse getCatalog(String path) {
+        UserSettings settings = getSettingsOrThrow();
+        String url = buildUrl(settings.getOpdsUrl(), path);
+
+        log.debug("Fetching OPDS catalog from: {}", url);
+
+        String feedXml = fetchFeed(url, settings.getOpdsUsername(), settings.getOpdsPassword());
+        OPDSFeed feed = parseFeed(feedXml, url);
+
+        return convertToCatalogResponse(feed, settings.getOpdsServerName());
+    }
+
+
+    public OPDSCatalogResponse search(String query) {
+        UserSettings settings = getSettingsOrThrow();
+
+        // Try to find search link from the root catalog
+        String rootXml = fetchFeed(settings.getOpdsUrl(), settings.getOpdsUsername(), settings.getOpdsPassword());
+        OPDSFeed rootFeed = parseFeed(rootXml, settings.getOpdsUrl());
+
+        String searchUrl = findSearchUrl(rootFeed, query);
+        if (searchUrl == null) {
+            // Fallback: try common search paths
+            searchUrl = settings.getOpdsUrl() + "/search?query=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
+        } else {
+            // Resolve relative URL against base URL
+            searchUrl = resolveUrl(settings.getOpdsUrl(), searchUrl);
+        }
+
+        log.debug("Searching OPDS catalog: {} with query: {}", searchUrl, query);
+
+        String feedXml = fetchFeed(searchUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
+        OPDSFeed feed = parseFeed(feedXml, searchUrl);
+
+        return convertToCatalogResponse(feed, settings.getOpdsServerName());
+    }
+
+
+    public OPDSEntryResponse getEntry(String entryId) {
+        UserSettings settings = getSettingsOrThrow();
+
+        // Fetch root catalog and search for entry
+        // This is a simplified approach; in practice you might need to navigate through the catalog
+        OPDSCatalogResponse catalog = getCatalog();
+
+        return catalog.getEntries().stream()
+                .filter(entry -> entryId.equals(entry.getId()))
+                .findFirst()
+                .orElseThrow(() -> new OPDSEntryNotFoundException(entryId));
+    }
+
+
+    public Long importBook(String entryId) {
+        UserSettings settings = getSettingsOrThrow();
+
+        OPDSEntryResponse entry = getEntry(entryId);
+
+        // Find EPUB download link
+        OPDSEntryResponse.OPDSLink epubLink = entry.getDownloadLinks().stream()
+                .filter(link -> link.getType() != null && link.getType().contains("epub"))
+                .findFirst()
+                .orElseThrow(() -> new OPDSEntryNotFoundException("No EPUB download link found for entry: " + entryId, entryId));
+
+        log.info("Importing book from OPDS: {} - {}", entry.getTitle(), epubLink.getHref());
+
+        // Download the EPUB file
+        byte[] epubData = downloadFile(
+                resolveUrl(settings.getOpdsUrl(), epubLink.getHref()),
+                settings.getOpdsUsername(),
+                settings.getOpdsPassword()
+        );
+
+        // TODO: Once Module 4 (BookController/LibraryService) is implemented,
+        // call libraryService.importEpub(epubData, entry.getTitle())
+        // For now, return a placeholder ID
+        log.warn("Book import not fully implemented - Module 4 (LibraryService) required");
+
+        // Return placeholder - actual implementation would return the saved book's ID
+        return -1L;
+    }
+
+
+    public boolean testConnection(String url, String username, String password) {
+        log.debug("Testing OPDS connection to: {}", url);
+
+        try {
+            String feedXml = fetchFeed(normalizeUrl(url), username, password);
+            OPDSFeed feed = parseFeed(feedXml, url);
+
+            // If we got here and parsed successfully, connection works
+            log.info("OPDS connection test successful: {} entries found", feed.getEntries().size());
+            return true;
+        } catch (Exception e) {
+            log.warn("OPDS connection test failed for {}: {}", url, e.getMessage());
+            throw new OPDSConnectionException("Connection test failed: " + e.getMessage(), url, e);
+        }
+    }
+
+
+    @Transactional
+    public void clearConfiguration() {
+        Optional<UserSettings> settingsOpt = userSettingsRepository.getSettings();
+        if (settingsOpt.isPresent()) {
+            UserSettings settings = settingsOpt.get();
+            settings.setOpdsUrl(null);
+            settings.setOpdsUsername(null);
+            settings.setOpdsPassword(null);
+            settings.setOpdsServerName(null);
+            settings.setOpdsEnabled(false);
+            settings.setOpdsLastSync(null);
+            userSettingsRepository.save(settings);
+        }
+    }
+
+    // ============ Private Helper Methods ============
+
+    private UserSettings getSettingsOrThrow() {
+        Optional<UserSettings> settingsOpt = userSettingsRepository.getSettings();
+        if (settingsOpt.isEmpty() || settingsOpt.get().getOpdsUrl() == null) {
+            throw new OPDSNotConfiguredException();
+        }
+        return settingsOpt.get();
+    }
+
+    private String fetchFeed(String url, String username, String password) {
+        log.trace("Fetching feed from: {}", url);
+
+        WebClient client = buildWebClient(username, password);
+
+        try {
+            return client.get()
+                    .uri(url)
+                    .accept(MediaType.APPLICATION_XML, MediaType.APPLICATION_ATOM_XML, MediaType.TEXT_XML)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, response -> {
+                        throw new OPDSConnectionException(
+                                "Server returned error: " + response.statusCode(),
+                                url,
+                                response.statusCode().value()
+                        );
+                    })
+                    .bodyToMono(String.class)
+                    .timeout(TIMEOUT)
+                    .block();
+        } catch (WebClientResponseException e) {
+            throw new OPDSConnectionException(
+                    "Failed to fetch OPDS feed: " + e.getMessage(),
+                    url,
+                    e.getStatusCode().value()
+            );
+        } catch (Exception e) {
+            if (e instanceof OPDSConnectionException) {
+                throw e;
+            }
+            throw new OPDSConnectionException("Failed to fetch OPDS feed: " + e.getMessage(), url, e);
+        }
+    }
+
+    private byte[] downloadFile(String url, String username, String password) {
+        log.trace("Downloading file from: {}", url);
+
+        WebClient client = buildWebClient(username, password);
+
+        try {
+            return client.get()
+                    .uri(url)
+                    .retrieve()
+                    .bodyToMono(byte[].class)
+                    .timeout(TIMEOUT.multipliedBy(3)) // Allow more time for downloads
+                    .block();
+        } catch (Exception e) {
+            throw new OPDSConnectionException("Failed to download file: " + e.getMessage(), url, e);
+        }
+    }
+
+    private WebClient buildWebClient(String username, String password) {
+        WebClient.Builder builder = webClientBuilder.clone();
+
+        if (username != null && !username.isEmpty() && password != null) {
+            String auth = username + ":" + password;
+            String encodedAuth = Base64.getEncoder().encodeToString(auth.getBytes(StandardCharsets.UTF_8));
+            builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Basic " + encodedAuth);
+        }
+
+        return builder
+                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(16 * 1024 * 1024)) // 16MB max
+                .build();
+    }
+
+    private OPDSFeed parseFeed(String xml, String feedUrl) {
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            // Security: Disable external entities
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            Document doc = builder.parse(new InputSource(new StringReader(xml)));
+
+            Element root = doc.getDocumentElement();
+
+            OPDSFeed.OPDSFeedBuilder feedBuilder = OPDSFeed.builder()
+                    .id(getElementText(root, "id"))
+                    .title(getElementText(root, "title"))
+                    .subtitle(getElementText(root, "subtitle"))
+                    .updated(parseInstant(getElementText(root, "updated")))
+                    .author(getElementText(root, "author", "name"));
+
+            // Parse OpenSearch elements for pagination
+            feedBuilder.totalResults(parseInteger(getElementTextNS(root, OPENSEARCH_NS, "totalResults")));
+            feedBuilder.itemsPerPage(parseInteger(getElementTextNS(root, OPENSEARCH_NS, "itemsPerPage")));
+            feedBuilder.startIndex(parseInteger(getElementTextNS(root, OPENSEARCH_NS, "startIndex")));
+
+            // Parse feed-level links
+            List<OPDSFeed.OPDSLink> feedLinks = parseLinks(root);
+            feedBuilder.links(feedLinks);
+
+            // Parse entries
+            List<OPDSFeed.OPDSEntry> entries = parseEntries(root);
+            feedBuilder.entries(entries);
+
+            return feedBuilder.build();
+
+        } catch (OPDSParseException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new OPDSParseException("Failed to parse OPDS feed: " + e.getMessage(), feedUrl, e);
+        }
+    }
+
+    private List<OPDSFeed.OPDSEntry> parseEntries(Element root) {
+        List<OPDSFeed.OPDSEntry> entries = new ArrayList<>();
+        NodeList entryNodes = root.getElementsByTagNameNS(ATOM_NS, "entry");
+
+        // Fallback to non-namespaced
+        if (entryNodes.getLength() == 0) {
+            entryNodes = root.getElementsByTagName("entry");
+        }
+
+        for (int i = 0; i < entryNodes.getLength(); i++) {
+            Node node = entryNodes.item(i);
+            if (node instanceof Element entryElement) {
+                entries.add(parseEntry(entryElement));
+            }
+        }
+
+        return entries;
+    }
+
+    private OPDSFeed.OPDSEntry parseEntry(Element entryElement) {
+        OPDSFeed.OPDSEntry.OPDSEntryBuilder builder = OPDSFeed.OPDSEntry.builder()
+                .id(getElementText(entryElement, "id"))
+                .title(getElementText(entryElement, "title"))
+                .updated(parseInstant(getElementText(entryElement, "updated")))
+                .published(parseInstant(getElementText(entryElement, "published")))
+                .summary(getElementText(entryElement, "summary"))
+                .content(getElementText(entryElement, "content"));
+
+        // Parse authors
+        List<String> authors = new ArrayList<>();
+        NodeList authorNodes = entryElement.getElementsByTagName("author");
+        for (int i = 0; i < authorNodes.getLength(); i++) {
+            Node node = authorNodes.item(i);
+            if (node instanceof Element authorElement) {
+                String name = getElementText(authorElement, "name");
+                if (name != null && !name.isEmpty()) {
+                    authors.add(name);
+                }
+            }
+        }
+        builder.authors(authors);
+
+        // Parse DC elements (Dublin Core)
+        builder.language(getElementTextNS(entryElement, DC_NS, "language"));
+        builder.publisher(getElementTextNS(entryElement, DC_NS, "publisher"));
+
+        // Parse categories
+        List<String> categories = new ArrayList<>();
+        NodeList categoryNodes = entryElement.getElementsByTagName("category");
+        for (int i = 0; i < categoryNodes.getLength(); i++) {
+            Node node = categoryNodes.item(i);
+            if (node instanceof Element catElement) {
+                String term = catElement.getAttribute("term");
+                String label = catElement.getAttribute("label");
+                categories.add(label != null && !label.isEmpty() ? label : term);
+            }
+        }
+        builder.categories(categories);
+
+        // Parse links
+        List<OPDSFeed.OPDSLink> links = parseLinks(entryElement);
+        builder.links(links);
+
+        // Determine if this is a navigation entry
+        boolean isNavigation = links.stream()
+                .anyMatch(link -> REL_SUBSECTION.equals(link.getRel()) ||
+                        (link.getType() != null && link.getType().contains("navigation")));
+        builder.isNavigation(isNavigation);
+
+        return builder.build();
+    }
+
+    private List<OPDSFeed.OPDSLink> parseLinks(Element element) {
+        List<OPDSFeed.OPDSLink> links = new ArrayList<>();
+        NodeList linkNodes = element.getElementsByTagName("link");
+
+        for (int i = 0; i < linkNodes.getLength(); i++) {
+            Node node = linkNodes.item(i);
+            if (node instanceof Element linkElement && node.getParentNode().equals(element)) {
+                OPDSFeed.OPDSLink link = OPDSFeed.OPDSLink.builder()
+                        .href(linkElement.getAttribute("href"))
+                        .rel(linkElement.getAttribute("rel"))
+                        .type(linkElement.getAttribute("type"))
+                        .title(linkElement.getAttribute("title"))
+                        .build();
+
+                // Parse OPDS-specific attributes
+                String countStr = linkElement.getAttributeNS(OPDS_NS, "count");
+                if (countStr != null && !countStr.isEmpty()) {
+                    link.setCount(parseInteger(countStr));
+                }
+
+                links.add(link);
+            }
+        }
+
+        return links;
+    }
+
+    private OPDSCatalogResponse convertToCatalogResponse(OPDSFeed feed, String serverName) {
+        List<OPDSEntryResponse> entries = feed.getEntries().stream()
+                .filter(entry -> !entry.isNavigation())
+                .map(this::convertToEntryResponse)
+                .collect(Collectors.toList());
+
+        List<OPDSCatalogResponse.OPDSSubCatalog> subCatalogs = feed.getEntries().stream()
+                .filter(OPDSFeed.OPDSEntry::isNavigation)
+                .map(this::convertToSubCatalog)
+                .collect(Collectors.toList());
+
+        // Build navigation links
+        OPDSCatalogResponse.OPDSNavigationLinks navigation = OPDSCatalogResponse.OPDSNavigationLinks.builder()
+                .self(findLinkHref(feed.getLinks(), REL_SELF))
+                .next(findLinkHref(feed.getLinks(), REL_NEXT))
+                .previous(findLinkHref(feed.getLinks(), REL_PREVIOUS))
+                .first(findLinkHref(feed.getLinks(), REL_FIRST))
+                .last(findLinkHref(feed.getLinks(), REL_LAST))
+                .search(findLinkHref(feed.getLinks(), REL_SEARCH))
+                .build();
+
+        return OPDSCatalogResponse.builder()
+                .title(feed.getTitle())
+                .id(feed.getId())
+                .serverName(serverName)
+                .totalEntries(entries.size())
+                .entries(entries)
+                .navigation(navigation)
+                .subCatalogs(subCatalogs)
+                .build();
+    }
+
+    private OPDSEntryResponse convertToEntryResponse(OPDSFeed.OPDSEntry entry) {
+        List<OPDSEntryResponse.OPDSLink> downloadLinks = entry.getLinks().stream()
+                .filter(link -> link.getRel() != null && link.getRel().startsWith(REL_ACQUISITION))
+                .map(link -> OPDSEntryResponse.OPDSLink.builder()
+                        .href(link.getHref())
+                        .type(link.getType())
+                        .rel(link.getRel())
+                        .title(link.getTitle())
+                        .build())
+                .collect(Collectors.toList());
+
+        String coverUrl = findLinkHref(entry.getLinks(), REL_IMAGE);
+        String thumbnailUrl = findLinkHref(entry.getLinks(), REL_THUMBNAIL);
+
+        return OPDSEntryResponse.builder()
+                .id(entry.getId())
+                .title(entry.getTitle())
+                .authors(entry.getAuthors())
+                .summary(entry.getSummary() != null ? entry.getSummary() : entry.getContent())
+                .language(entry.getLanguage())
+                .publisher(entry.getPublisher())
+                .published(entry.getPublished())
+                .updated(entry.getUpdated())
+                .categories(entry.getCategories())
+                .coverUrl(coverUrl)
+                .thumbnailUrl(thumbnailUrl != null ? thumbnailUrl : coverUrl)
+                .downloadLinks(downloadLinks)
+                .inLibrary(false) // TODO: Check against local library when Module 4 is implemented
+                .build();
+    }
+
+    private OPDSCatalogResponse.OPDSSubCatalog convertToSubCatalog(OPDSFeed.OPDSEntry entry) {
+        String href = entry.getLinks().stream()
+                .filter(link -> REL_SUBSECTION.equals(link.getRel()) ||
+                        (link.getType() != null && link.getType().contains("navigation")))
+                .map(OPDSFeed.OPDSLink::getHref)
+                .findFirst()
+                .orElse(null);
+
+        return OPDSCatalogResponse.OPDSSubCatalog.builder()
+                .id(entry.getId())
+                .title(entry.getTitle())
+                .href(href)
+                .build();
+    }
+
+    private String findLinkHref(List<OPDSFeed.OPDSLink> links, String rel) {
+        return links.stream()
+                .filter(link -> rel.equals(link.getRel()) ||
+                        (link.getRel() != null && link.getRel().contains(rel)))
+                .map(OPDSFeed.OPDSLink::getHref)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String findSearchUrl(OPDSFeed feed, String query) {
+        String searchTemplate = findLinkHref(feed.getLinks(), REL_SEARCH);
+        if (searchTemplate != null) {
+            // OpenSearch templates use {searchTerms} as placeholder
+            if (searchTemplate.contains("{searchTerms}")) {
+                return searchTemplate.replace("{searchTerms}", URLEncoder.encode(query, StandardCharsets.UTF_8));
+            }
+            // Some servers use simple query param
+            if (searchTemplate.contains("?")) {
+                return searchTemplate + "&q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
+            }
+            return searchTemplate + "?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
+        }
+        return null;
+    }
+
+    private String getElementText(Element parent, String tagName) {
+        NodeList nodes = parent.getElementsByTagName(tagName);
+        if (nodes.getLength() > 0) {
+            // Only get direct children
+            for (int i = 0; i < nodes.getLength(); i++) {
+                Node node = nodes.item(i);
+                if (node.getParentNode().equals(parent)) {
+                    return node.getTextContent().trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    private String getElementText(Element parent, String tagName, String childTagName) {
+        NodeList nodes = parent.getElementsByTagName(tagName);
+        if (nodes.getLength() > 0) {
+            for (int i = 0; i < nodes.getLength(); i++) {
+                Node node = nodes.item(i);
+                if (node instanceof Element && node.getParentNode().equals(parent)) {
+                    return getElementText((Element) node, childTagName);
+                }
+            }
+        }
+        return null;
+    }
+
+    private String getElementTextNS(Element parent, String namespace, String tagName) {
+        NodeList nodes = parent.getElementsByTagNameNS(namespace, tagName);
+        if (nodes.getLength() > 0) {
+            return nodes.item(0).getTextContent().trim();
+        }
+        return null;
+    }
+
+    private Instant parseInstant(String dateStr) {
+        if (dateStr == null || dateStr.isEmpty()) {
+            return null;
+        }
+        try {
+            return Instant.parse(dateStr);
+        } catch (Exception e) {
+            log.trace("Failed to parse date: {}", dateStr);
+            return null;
+        }
+    }
+
+    private Integer parseInteger(String str) {
+        if (str == null || str.isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(str.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String normalizeUrl(String url) {
+        if (url == null) {
+            return null;
+        }
+        // Remove trailing slash
+        url = url.trim();
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        return url;
+    }
+
+    private String buildUrl(String baseUrl, String path) {
+        if (path == null || path.isEmpty()) {
+            return baseUrl;
+        }
+        if (path.startsWith("http://") || path.startsWith("https://")) {
+            return path;
+        }
+        return baseUrl + (path.startsWith("/") ? path : "/" + path);
+    }
+
+    private String resolveUrl(String baseUrl, String href) {
+        if (href == null) {
+            return null;
+        }
+        if (href.startsWith("http://") || href.startsWith("https://")) {
+            return href;
+        }
+        try {
+            URI base = URI.create(baseUrl);
+            return base.resolve(href).toString();
+        } catch (Exception e) {
+            return baseUrl + (href.startsWith("/") ? href : "/" + href);
+        }
+    }
+
+    private String extractServerName(String url) {
+        try {
+            URI uri = URI.create(url);
+            return uri.getHost();
+        } catch (Exception e) {
+            return url;
+        }
+    }
+}
