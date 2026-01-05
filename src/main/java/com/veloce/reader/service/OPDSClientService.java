@@ -146,7 +146,85 @@ public class OPDSClientService {
         String feedXml = fetchFeed(url, settings.getOpdsUsername(), settings.getOpdsPassword());
         OPDSFeed feed = parseFeed(feedXml, url);
 
-        return convertToCatalogResponse(feed, settings.getOpdsServerName());
+        OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName());
+
+        // If this is a navigation-only feed (no books, only subcatalogs), auto-navigate to books
+        if (path == null && response.getEntries().isEmpty() && !response.getSubCatalogs().isEmpty()) {
+            log.info("Root feed is navigation-only, auto-navigating to find books");
+            return autoNavigateToBooks(settings, response.getSubCatalogs());
+        }
+
+        return response;
+    }
+
+    /**
+     * Auto-navigates through subcatalogs to find actual books.
+     * Prioritizes feeds that likely contain books (alphabetical, recent, etc.)
+     */
+    private OPDSCatalogResponse autoNavigateToBooks(UserSettings settings, List<OPDSCatalogResponse.OPDSSubCatalog> subCatalogs) {
+        // Priority order for finding books
+        List<String> priorityPaths = List.of(
+            "/opds/books",      // Alphabetical books (most common)
+            "/opds/new",        // Recently added
+            "/opds/hot",        // Popular
+            "/opds/discover"    // Random
+        );
+
+        // Try priority paths first
+        for (String priorityPath : priorityPaths) {
+            Optional<OPDSCatalogResponse.OPDSSubCatalog> match = subCatalogs.stream()
+                .filter(sc -> sc.getHref() != null && sc.getHref().contains(priorityPath.substring(priorityPath.lastIndexOf('/') + 1)))
+                .findFirst();
+
+            if (match.isPresent()) {
+                try {
+                    String subUrl = resolveUrl(settings.getOpdsUrl(), match.get().getHref());
+                    log.info("Auto-navigating to: {} ({})", match.get().getTitle(), subUrl);
+
+                    String feedXml = fetchFeed(subUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
+                    OPDSFeed feed = parseFeed(feedXml, subUrl);
+                    OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName());
+
+                    if (!response.getEntries().isEmpty()) {
+                        log.info("Found {} books in {}", response.getEntries().size(), match.get().getTitle());
+                        return response;
+                    }
+                } catch (Exception e) {
+                    log.warn("Failed to fetch subcatalog {}: {}", match.get().getHref(), e.getMessage());
+                }
+            }
+        }
+
+        // Fallback: try the first subcatalog with an href
+        for (OPDSCatalogResponse.OPDSSubCatalog subCatalog : subCatalogs) {
+            if (subCatalog.getHref() != null) {
+                try {
+                    String subUrl = resolveUrl(settings.getOpdsUrl(), subCatalog.getHref());
+                    log.info("Trying subcatalog: {} ({})", subCatalog.getTitle(), subUrl);
+
+                    String feedXml = fetchFeed(subUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
+                    OPDSFeed feed = parseFeed(feedXml, subUrl);
+                    OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName());
+
+                    if (!response.getEntries().isEmpty()) {
+                        log.info("Found {} books in {}", response.getEntries().size(), subCatalog.getTitle());
+                        return response;
+                    }
+                } catch (Exception e) {
+                    log.warn("Failed to fetch subcatalog {}: {}", subCatalog.getHref(), e.getMessage());
+                }
+            }
+        }
+
+        // Return empty response if no books found
+        log.warn("Could not find any books in OPDS catalog subcatalogs");
+        return OPDSCatalogResponse.builder()
+                .title("No books found")
+                .serverName(settings.getOpdsServerName())
+                .totalEntries(0)
+                .entries(List.of())
+                .subCatalogs(subCatalogs)
+                .build();
     }
 
 
@@ -432,10 +510,17 @@ public class OPDSClientService {
         List<OPDSFeed.OPDSLink> links = parseLinks(entryElement);
         builder.links(links);
 
-        // Determine if this is a navigation entry
-        boolean isNavigation = links.stream()
+        // Determine if this is a navigation entry (not a book)
+        // Navigation entries have links to other catalogs, not acquisition links
+        boolean hasAcquisitionLink = links.stream()
+                .anyMatch(link -> link.getRel() != null && link.getRel().startsWith(REL_ACQUISITION));
+        boolean hasCatalogLink = links.stream()
                 .anyMatch(link -> REL_SUBSECTION.equals(link.getRel()) ||
-                        (link.getType() != null && link.getType().contains("navigation")));
+                        (link.getType() != null && (link.getType().contains("navigation") ||
+                         link.getType().contains("opds-catalog"))));
+
+        // It's navigation if it has catalog links but no acquisition links
+        boolean isNavigation = hasCatalogLink && !hasAcquisitionLink;
         builder.isNavigation(isNavigation);
 
         return builder.build();
