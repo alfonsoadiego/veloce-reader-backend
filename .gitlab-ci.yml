@@ -161,13 +161,14 @@ update-infra:
     - git config --global user.email "ci@veloce-reader"
     - git config --global user.name "Veloce CI"
   script:
-    - git clone "https://oauth2:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
-    - cd infra-k8s &&
-      echo "Updating backend.image.tag to ${CI_COMMIT_TAG}" &&
-      yq -i ".backend.image.tag = \"${CI_COMMIT_TAG}\"" "${VALUES_FILE}" &&
-      cat "${VALUES_FILE}" &&
-      git add "${VALUES_FILE}" &&
-      git commit -m "chore(veloce-reader): bump backend to ${CI_COMMIT_TAG}" &&
+    - |
+      git clone "https://oauth2:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
+      cd infra-k8s
+      echo "Updating backend.image.tag to ${CI_COMMIT_TAG}"
+      yq -i ".backend.image.tag = \"${CI_COMMIT_TAG}\"" "${VALUES_FILE}"
+      cat "${VALUES_FILE}"
+      git add "${VALUES_FILE}"
+      git commit -m "chore(veloce-reader): bump backend to ${CI_COMMIT_TAG}"
       git push
   needs:
     - push-release
