@@ -1,5 +1,6 @@
 package com.veloce.reader.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
@@ -34,7 +35,9 @@ public class OPDSConfigRequest {
     private String password;
 
     /**
-     * Display name for the OPDS server
+     * Display name for the OPDS server.
+     * Accepts both "name" (frontend) and "serverName" (legacy) field names.
      */
+    @JsonAlias("name")
     private String serverName;
 }
