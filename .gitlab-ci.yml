@@ -175,7 +175,7 @@ update-infra:
     - git config --global user.name "Veloce CI"
   script:
     - |
-      git clone "http://oauth2:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
+      git clone "http://veloce-ci:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
       cd infra-k8s
       echo "Updating backend.image.tag to ${CI_COMMIT_TAG}"
       yq -i ".backend.image.tag = \"${CI_COMMIT_TAG}\"" "${VALUES_FILE}"
