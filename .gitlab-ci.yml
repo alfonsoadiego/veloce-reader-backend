@@ -52,7 +52,7 @@ create-release:
 
       echo "Creating tag: $NEW_TAG"
       git tag -a $NEW_TAG -m "Release $NEW_TAG"
-      git push "https://oauth2:${REPO_WRITE_TOKEN}@${REPO_URL}" $NEW_TAG
+      git push "http://oauth2:${REPO_WRITE_TOKEN}@${REPO_URL}" $NEW_TAG
       echo "Tag $NEW_TAG pushed - this will trigger the full release pipeline"
   rules:
     - if: $CI_PIPELINE_SOURCE == "web" && $RELEASE_TYPE
@@ -163,7 +163,7 @@ update-infra:
     - git config --global user.name "Veloce CI"
   script:
     - |
-      git clone "https://oauth2:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
+      git clone "http://oauth2:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
       cd infra-k8s
       echo "Updating backend.image.tag to ${CI_COMMIT_TAG}"
       yq -i ".backend.image.tag = \"${CI_COMMIT_TAG}\"" "${VALUES_FILE}"
