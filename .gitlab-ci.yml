@@ -6,11 +6,12 @@ stages:
   - deploy
 
 variables:
-  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
   IMAGE_NAME: $CI_REGISTRY_IMAGE
+  GIT_DEPTH: 10
 
 cache:
-  key: maven-$CI_COMMIT_REF_SLUG
+  key: maven-${CI_COMMIT_REF_SLUG}
   paths:
     - .m2/repository/
 
