@@ -39,6 +39,9 @@ class OPDSClientServiceTest {
     @Mock
     private UserSettingsRepository userSettingsRepository;
 
+    @Mock
+    private LibraryService libraryService;
+
     private OPDSClientService opdsClientService;
 
     private static final String SAMPLE_OPDS_FEED = """
@@ -113,7 +116,7 @@ class OPDSClientServiceTest {
     void setUp() throws IOException {
         mockWebServer = new MockWebServer();
         mockWebServer.start();
-        opdsClientService = new OPDSClientService(userSettingsRepository, WebClient.builder());
+        opdsClientService = new OPDSClientService(libraryService, userSettingsRepository, WebClient.builder());
     }
 
     @AfterEach

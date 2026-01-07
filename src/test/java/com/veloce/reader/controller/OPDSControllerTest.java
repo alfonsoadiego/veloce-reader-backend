@@ -336,12 +336,12 @@ class OPDSControllerTest {
         @DisplayName("given existing entry when importing then returns book id")
         void givenExistingEntry_whenImporting_thenReturnsBookId() throws Exception {
             // Given
-            when(opdsClientService.importBook("urn:calibre:book:1")).thenReturn(42L);
+            when(opdsClientService.importBook("urn:calibre:book:1")).thenReturn("42");
 
             // When & Then
             mockMvc.perform(post("/api/opds/import/urn:calibre:book:1"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.bookId").value(42));
+                    .andExpect(jsonPath("$.bookId").value("42"));
         }
     }
 
