@@ -120,9 +120,9 @@ public class OPDSController {
      * @return Response containing the local book ID
      */
     @PostMapping("/import/{id}")
-    public ResponseEntity<Map<String, Long>> importBook(@PathVariable String id) {
+    public ResponseEntity<Map<String, String>> importBook(@PathVariable String id) {
         log.info("Importing book from OPDS: {}", id);
-        Long bookId = opdsClientService.importBook(id);
+        String bookId = opdsClientService.importBook(id);
         return ResponseEntity.ok(Map.of("bookId", bookId));
     }
 

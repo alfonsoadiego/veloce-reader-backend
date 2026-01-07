@@ -98,6 +98,54 @@ public class LibraryService {
         }
     }
 
+    /**
+     * Import a book from raw EPUB bytes (used by OPDS import).
+     *
+     * @param epubData The EPUB file content as bytes
+     * @param filename Original filename for the EPUB
+     * @return The created book response
+     */
+    @Transactional
+    public BookResponse importBook(byte[] epubData, String filename) {
+        try (InputStream epubStream = new java.io.ByteArrayInputStream(epubData)) {
+            // Parse the EPUB
+            ParsedEpub parsedEpub = epubParserService.parse(epubStream, filename);
+
+            // Check for duplicates
+            if (bookRepository.existsByFileHash(parsedEpub.fileHash())) {
+                throw new BookDuplicateException(parsedEpub.fileHash());
+            }
+
+            // Create book entity
+            Book book = Book.builder()
+                    .title(parsedEpub.metadata().title())
+                    .authors(new ArrayList<>(parsedEpub.metadata().authors()))
+                    .language(parsedEpub.metadata().language())
+                    .publisher(parsedEpub.metadata().publisher())
+                    .description(parsedEpub.metadata().description())
+                    .isbn(parsedEpub.metadata().isbn())
+                    .fileHash(parsedEpub.fileHash())
+                    .totalWords(parsedEpub.totalWords())
+                    .build();
+
+            // Save to database
+            book = bookRepository.save(book);
+
+            // Store the file
+            storageService.storeBook(book.getId(), new java.io.ByteArrayInputStream(epubData));
+
+            // Set cover URL
+            book.setCoverUrl("/api/books/" + book.getId() + "/cover");
+            book = bookRepository.save(book);
+
+            log.info("Imported book from OPDS: {} (id: {})", book.getTitle(), book.getId());
+            return mapToResponse(book);
+        } catch (IOException e) {
+            log.error("Error importing book from OPDS", e);
+            throw new RuntimeException("Error importing book", e);
+        }
+    }
+
     @Transactional
     public void deleteBook(String id) {
         if (!bookRepository.existsById(id)) {

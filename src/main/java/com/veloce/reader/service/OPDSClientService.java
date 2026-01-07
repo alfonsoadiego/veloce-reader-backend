@@ -47,6 +47,8 @@ import java.util.stream.IntStream;
 @Slf4j
 public class OPDSClientService {
 
+    private final LibraryService libraryService;
+
     private static final String ATOM_NS = "http://www.w3.org/2005/Atom";
     private static final String OPDS_NS = "http://opds-spec.org/2010/catalog";
     private static final String OPENSEARCH_NS = "http://a9.com/-/spec/opensearch/1.1/";
@@ -267,7 +269,7 @@ public class OPDSClientService {
     }
 
 
-    public Long importBook(String entryId) {
+    public String importBook(String entryId) {
         UserSettings settings = getSettingsOrThrow();
 
         OPDSEntryResponse entry = getEntry(entryId);
@@ -287,13 +289,11 @@ public class OPDSClientService {
                 settings.getOpdsPassword()
         );
 
-        // TODO: Once Module 4 (BookController/LibraryService) is implemented,
-        // call libraryService.importEpub(epubData, entry.getTitle())
-        // For now, return a placeholder ID
-        log.warn("Book import not fully implemented - Module 4 (LibraryService) required");
+        // Import using LibraryService
+        String filename = entry.getTitle().replaceAll("[^a-zA-Z0-9.-]", "_") + ".epub";
+        var bookResponse = libraryService.importBook(epubData, filename);
 
-        // Return placeholder - actual implementation would return the saved book's ID
-        return -1L;
+        return bookResponse.getId();
     }
 
 
