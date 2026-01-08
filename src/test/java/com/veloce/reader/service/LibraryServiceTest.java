@@ -89,7 +89,9 @@ class LibraryServiceTest {
                 testMetadata,
                 testChapters,
                 4,
-                "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890"
+                "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+                null,  // coverData
+                null   // coverMediaType
         );
 
         // Create test book entity
@@ -428,7 +430,9 @@ class LibraryServiceTest {
                     metadataNoAuthors,
                     testChapters,
                     4,
-                    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    null,  // coverData
+                    null   // coverMediaType
             );
 
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(parsedEpubNoAuthors);

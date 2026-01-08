@@ -7,6 +7,7 @@ import com.veloce.reader.dto.response.OPDSConfigResponse;
 import com.veloce.reader.exception.OPDSConnectionException;
 import com.veloce.reader.exception.OPDSNotConfiguredException;
 import com.veloce.reader.exception.OPDSParseException;
+import com.veloce.reader.repository.BookRepository;
 import com.veloce.reader.repository.UserSettingsRepository;
 
 import okhttp3.mockwebserver.MockResponse;
@@ -41,6 +42,9 @@ class OPDSClientServiceTest {
 
     @Mock
     private LibraryService libraryService;
+
+    @Mock
+    private BookRepository bookRepository;
 
     private OPDSClientService opdsClientService;
 
@@ -116,7 +120,7 @@ class OPDSClientServiceTest {
     void setUp() throws IOException {
         mockWebServer = new MockWebServer();
         mockWebServer.start();
-        opdsClientService = new OPDSClientService(libraryService, userSettingsRepository, WebClient.builder());
+        opdsClientService = new OPDSClientService(libraryService, bookRepository, userSettingsRepository, WebClient.builder());
     }
 
     @AfterEach

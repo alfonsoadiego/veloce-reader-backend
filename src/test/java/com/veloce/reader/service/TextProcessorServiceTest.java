@@ -58,7 +58,7 @@ class TextProcessorServiceTest {
                 "Test Description",
                 "1234567890"
         );
-        return new ParsedEpub(metadata, chapters, totalWords, BOOK_HASH);
+        return new ParsedEpub(metadata, chapters, totalWords, BOOK_HASH, null, null);
     }
 
     private Chapter createChapter(String id, String title, int order, String plainText, int wordCount) {
