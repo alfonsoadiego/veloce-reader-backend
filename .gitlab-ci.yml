@@ -1,7 +1,7 @@
 stages:
-  - release
   - test
   - build
+  - release
   - push
   - deploy
 
@@ -16,13 +16,100 @@ cache:
     - .m2/repository/
 
 # ============================================
+# TEST STAGE - Unit and Integration in parallel
+# ============================================
+# Skip for semver tags (already tested on main)
+
+test:unit:
+  stage: test
+  image: maven:3.9-eclipse-temurin-24
+  script:
+    - mvn test -DskipIntegrationTests=true -B
+  artifacts:
+    when: always
+    paths:
+      - target/surefire-reports/
+    reports:
+      junit:
+        - target/surefire-reports/*.xml
+    expire_in: 7 days
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+      when: never
+    - when: always
+
+test:integration:
+  stage: test
+  image: maven:3.9-eclipse-temurin-24
+  variables:
+    TESTCONTAINERS_RYUK_DISABLED: "true"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq iproute2 > /dev/null
+  script:
+    - |
+      DOCKER_HOST_IP=$(ip route | grep default | awk '{print $3}')
+      echo "Using Docker host at $DOCKER_HOST_IP"
+      TESTCONTAINERS_HOST_OVERRIDE=$DOCKER_HOST_IP mvn verify -DskipUnitTests=true -B
+  artifacts:
+    when: always
+    paths:
+      - target/failsafe-reports/
+    reports:
+      junit:
+        - target/failsafe-reports/*.xml
+    expire_in: 7 days
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+      when: never
+    - when: always
+
+# ============================================
+# BUILD STAGE - Package JAR
+# ============================================
+
+build:
+  stage: build
+  image: maven:3.9-eclipse-temurin-24
+  script:
+    - mvn package -Dmaven.test.skip=true -B
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 day
+  needs:
+    - test:unit
+    - test:integration
+  rules:
+    - if: $RELEASE_TYPE
+      when: never
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+      when: never
+    - when: on_success
+
+build-release:
+  stage: build
+  image: maven:3.9-eclipse-temurin-24
+  script:
+    - mvn package -Dmaven.test.skip=true -B
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 day
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+
+# ============================================
 # RELEASE STAGE - Create version tag (manual)
 # ============================================
 # Usage: Run Pipeline from UI with variable RELEASE_TYPE=patch|minor|major
+# Tests MUST pass before tag is created
 
 create-release:
   stage: release
   image: alpine:3.19
+  needs:
+    - test:unit
+    - test:integration
   variables:
     GIT_STRATEGY: clone
     GIT_DEPTH: 0
@@ -54,78 +141,10 @@ create-release:
       echo "Creating tag: $NEW_TAG"
       git tag -a $NEW_TAG -m "Release $NEW_TAG"
       git push "http://oauth2:${REPO_WRITE_TOKEN}@${REPO_URL}" $NEW_TAG
-      echo "Tag $NEW_TAG pushed - this will trigger the full release pipeline"
+      echo "Tag $NEW_TAG pushed - this will trigger the release pipeline"
   rules:
     - if: $CI_PIPELINE_SOURCE == "web" && $RELEASE_TYPE
       when: manual
-
-# ============================================
-# TEST STAGE - Unit and Integration in parallel
-# ============================================
-
-test:unit:
-  stage: test
-  image: maven:3.9-eclipse-temurin-24
-  script:
-    - mvn test -DskipIntegrationTests=true -B
-  artifacts:
-    when: always
-    paths:
-      - target/surefire-reports/
-    reports:
-      junit:
-        - target/surefire-reports/*.xml
-    expire_in: 7 days
-  rules:
-    - if: $RELEASE_TYPE
-      when: never
-    - when: always
-
-test:integration:
-  stage: test
-  image: maven:3.9-eclipse-temurin-24
-  variables:
-    TESTCONTAINERS_RYUK_DISABLED: "true"
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq iproute2 > /dev/null
-  script:
-    - |
-      DOCKER_HOST_IP=$(ip route | grep default | awk '{print $3}')
-      echo "Using Docker host at $DOCKER_HOST_IP"
-      TESTCONTAINERS_HOST_OVERRIDE=$DOCKER_HOST_IP mvn verify -DskipUnitTests=true -B
-  artifacts:
-    when: always
-    paths:
-      - target/failsafe-reports/
-    reports:
-      junit:
-        - target/failsafe-reports/*.xml
-    expire_in: 7 days
-  rules:
-    - if: $RELEASE_TYPE
-      when: never
-    - when: always
-
-# ============================================
-# BUILD STAGE - Package JAR (tests already passed)
-# ============================================
-
-build:
-  stage: build
-  image: maven:3.9-eclipse-temurin-24
-  script:
-    - mvn package -Dmaven.test.skip=true -B
-  artifacts:
-    paths:
-      - target/*.jar
-    expire_in: 1 day
-  needs:
-    - test:unit
-    - test:integration
-  rules:
-    - if: $RELEASE_TYPE
-      when: never
-    - when: on_success
 
 # ============================================
 # PUSH STAGE - Kaniko for HTTP registry
@@ -152,8 +171,9 @@ push:
   rules:
     - if: $RELEASE_TYPE
       when: never
+    - if: $CI_COMMIT_TAG
+      when: never
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG && $CI_COMMIT_TAG !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
 
 push-release:
   stage: push
@@ -170,10 +190,8 @@ push-release:
         --insecure
         --skip-tls-verify
   needs:
-    - build
+    - build-release
   rules:
-    - if: $RELEASE_TYPE
-      when: never
     - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
 
 # ============================================

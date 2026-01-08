@@ -197,24 +197,42 @@ spring:
 
 ### Pipeline
 
+**Push a main:**
 ```
-┌─────────────┐     ┌──────────────────────────┐     ┌─────────┐     ┌──────┐     ┌────────┐
-│   release   │ ──► │          test            │ ──► │  build  │ ──► │ push │ ──► │ deploy │
-│  (manual)   │     │ unit ║ integration (||)  │     │   JAR   │     │image │     │ GitOps │
-└─────────────┘     └──────────────────────────┘     └─────────┘     └──────┘     └────────┘
+┌──────────────────────────┐     ┌─────────┐     ┌──────┐
+│          test            │ ──► │  build  │ ──► │ push │
+│ unit ║ integration (||)  │     │   JAR   │     │:sha  │
+└──────────────────────────┘     └─────────┘     └──────┘
+```
+
+**Release (RELEASE_TYPE=patch|minor|major):**
+```
+┌──────────────────────────┐     ┌─────────────────┐
+│          test            │ ──► │ create-release  │ ──► (crea tag vX.Y.Z)
+│ unit ║ integration (||)  │     │ (espera tests)  │
+└──────────────────────────┘     └─────────────────┘
+                                          │
+                                          ▼ (nueva pipeline)
+                               ┌───────────────┐     ┌──────────────┐     ┌──────────────┐
+                               │ build-release │ ──► │ push-release │ ──► │ update-infra │
+                               │   (sin tests) │     │   :vX.Y.Z    │     │   (GitOps)   │
+                               └───────────────┘     └──────────────┘     └──────────────┘
 ```
 
 ### Stages
 
-| Stage | Job | Descripción |
-|-------|-----|-------------|
-| `release` | `create-release` | Crea tag semántico (manual con `RELEASE_TYPE=patch\|minor\|major`) |
-| `test` | `test:unit` | Tests unitarios con Surefire (`-DskipIntegrationTests=true`) |
-| `test` | `test:integration` | Tests de integración con Failsafe + Testcontainers |
-| `build` | `build` | Empaqueta JAR (`-DskipTests`) |
-| `push` | `push` | Construye imagen Docker (branches, tags no-release) |
-| `push` | `push-release` | Construye imagen Docker (solo tags `vX.Y.Z`) |
-| `deploy` | `update-infra` | Actualiza `infra-k8s` para GitOps |
+| Stage | Job | Cuándo corre | Descripción |
+|-------|-----|--------------|-------------|
+| `test` | `test:unit` | main, MRs, releases | Tests unitarios con Surefire |
+| `test` | `test:integration` | main, MRs, releases | Tests de integración con Failsafe + Testcontainers |
+| `build` | `build` | main (no tags, no releases) | Empaqueta JAR |
+| `build` | `build-release` | solo tags `vX.Y.Z` | Empaqueta JAR para release |
+| `release` | `create-release` | manual con RELEASE_TYPE | Crea tag semántico **después de tests** |
+| `push` | `push` | main | Construye imagen Docker `:sha`, `:main`, `:latest` |
+| `push` | `push-release` | solo tags `vX.Y.Z` | Construye imagen Docker `:vX.Y.Z` |
+| `deploy` | `update-infra` | solo tags `vX.Y.Z` | Actualiza `infra-k8s` para GitOps |
+
+**Importante**: `create-release` tiene `needs: [test:unit, test:integration]` - el tag solo se crea si los tests pasan.
 
 ### Tests en paralelo
 
