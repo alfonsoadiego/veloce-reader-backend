@@ -86,12 +86,11 @@ test:integration:
   image: maven:3.9-eclipse-temurin-24
   variables:
     TESTCONTAINERS_RYUK_DISABLED: "true"
-    # Detect Docker host gateway IP dynamically
-    FF_NETWORK_PER_BUILD: "true"
   script:
-    - export TESTCONTAINERS_HOST_OVERRIDE=$(ip route | grep default | awk '{print $3}')
-    - echo "Using Docker host at $TESTCONTAINERS_HOST_OVERRIDE"
-    - mvn verify -DskipUnitTests=true -B
+    - |
+      DOCKER_HOST_IP=$(ip route | grep default | awk '{print $3}')
+      echo "Using Docker host at $DOCKER_HOST_IP"
+      TESTCONTAINERS_HOST_OVERRIDE=$DOCKER_HOST_IP mvn verify -DskipUnitTests=true -B
   artifacts:
     when: always
     paths:
