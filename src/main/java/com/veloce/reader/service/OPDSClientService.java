@@ -628,8 +628,15 @@ public class OPDSClientService {
                         .build())
                 .collect(Collectors.toList());
 
-        String coverUrl = findLinkHref(entry.getLinks(), REL_IMAGE);
-        String thumbnailUrl = findLinkHref(entry.getLinks(), REL_THUMBNAIL);
+        // Try multiple methods to find cover URL
+        String coverUrl = findCoverUrl(entry.getLinks());
+        String thumbnailUrl = findThumbnailUrl(entry.getLinks());
+
+        // Log for debugging
+        if (coverUrl == null && thumbnailUrl == null) {
+            log.debug("No cover found for entry '{}'. Links: {}", entry.getTitle(),
+                entry.getLinks().stream().map(l -> l.getRel() + " -> " + l.getType()).collect(Collectors.joining(", ")));
+        }
 
         // Check if this entry has already been imported to local library
         boolean inLibrary = false;
@@ -680,6 +687,64 @@ public class OPDSClientService {
                 .map(OPDSFeed.OPDSLink::getHref)
                 .findFirst()
                 .orElse(null);
+    }
+
+    /**
+     * Find cover URL using multiple detection methods.
+     * Supports standard OPDS rel, Calibre-web patterns, and image mime types.
+     */
+    private String findCoverUrl(List<OPDSFeed.OPDSLink> links) {
+        // 1. Standard OPDS image rel
+        String coverUrl = findLinkHref(links, REL_IMAGE);
+        if (coverUrl != null) {
+            return coverUrl;
+        }
+
+        // 2. Look for links with image mime type (Calibre-web often uses this)
+        coverUrl = links.stream()
+                .filter(link -> link.getType() != null &&
+                        (link.getType().startsWith("image/") ||
+                         link.getType().contains("image")))
+                .filter(link -> link.getRel() == null || !link.getRel().contains("thumbnail"))
+                .map(OPDSFeed.OPDSLink::getHref)
+                .findFirst()
+                .orElse(null);
+        if (coverUrl != null) {
+            return coverUrl;
+        }
+
+        // 3. Look for common cover URL patterns in href
+        coverUrl = links.stream()
+                .filter(link -> link.getHref() != null &&
+                        (link.getHref().contains("/cover") ||
+                         link.getHref().contains("/image") ||
+                         link.getHref().matches(".*\\.(jpg|jpeg|png|gif|webp)$")))
+                .map(OPDSFeed.OPDSLink::getHref)
+                .findFirst()
+                .orElse(null);
+
+        return coverUrl;
+    }
+
+    /**
+     * Find thumbnail URL using multiple detection methods.
+     */
+    private String findThumbnailUrl(List<OPDSFeed.OPDSLink> links) {
+        // 1. Standard OPDS thumbnail rel
+        String thumbnailUrl = findLinkHref(links, REL_THUMBNAIL);
+        if (thumbnailUrl != null) {
+            return thumbnailUrl;
+        }
+
+        // 2. Look for thumbnail patterns
+        thumbnailUrl = links.stream()
+                .filter(link -> (link.getRel() != null && link.getRel().contains("thumbnail")) ||
+                        (link.getHref() != null && link.getHref().contains("thumb")))
+                .map(OPDSFeed.OPDSLink::getHref)
+                .findFirst()
+                .orElse(null);
+
+        return thumbnailUrl;
     }
 
     private String findSearchUrl(OPDSFeed feed, String query) {
