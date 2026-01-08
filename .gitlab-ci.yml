@@ -114,7 +114,7 @@ build:
   stage: build
   image: maven:3.9-eclipse-temurin-24
   script:
-    - mvn package -DskipTests -B
+    - mvn package -Dmaven.test.skip=true -B
   artifacts:
     paths:
       - target/*.jar
