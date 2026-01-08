@@ -60,19 +60,14 @@ create-release:
       when: manual
 
 # ============================================
-# TEST STAGE - DinD for Testcontainers
+# TEST STAGE - Uses host Docker socket
 # ============================================
 
 test:
   stage: test
   image: maven:3.9-eclipse-temurin-24
-  services:
-    - docker:24-dind
   variables:
-    DOCKER_HOST: tcp://docker:2375
-    DOCKER_TLS_CERTDIR: ""
     TESTCONTAINERS_RYUK_DISABLED: "true"
-    TESTCONTAINERS_HOST_OVERRIDE: "docker"
   script:
     - mvn verify -B
   artifacts:
