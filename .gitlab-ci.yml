@@ -103,7 +103,7 @@ build:
   rules:
     - if: $RELEASE_TYPE
       when: never
-    - when: always
+    - when: on_success
 
 # ============================================
 # PUSH STAGE - Kaniko for HTTP registry
