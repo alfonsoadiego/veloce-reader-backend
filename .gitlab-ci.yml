@@ -86,6 +86,7 @@ test:integration:
   image: maven:3.9-eclipse-temurin-24
   variables:
     TESTCONTAINERS_RYUK_DISABLED: "true"
+    TESTCONTAINERS_HOST_OVERRIDE: "host.docker.internal"
   script:
     - mvn verify -DskipUnitTests=true -B
   artifacts:
