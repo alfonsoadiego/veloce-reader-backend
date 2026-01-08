@@ -193,6 +193,89 @@ spring:
 | `VELOCE_STORAGE_COVERS_PATH` | Ruta almacenamiento portadas | `/data/covers` |
 | `SPRING_DATASOURCE_URL` | URL base de datos | H2 en memoria |
 
+## CI/CD (GitLab)
+
+### Pipeline
+
+```
+┌─────────────┐     ┌──────────────────────────┐     ┌─────────┐     ┌──────┐     ┌────────┐
+│   release   │ ──► │          test            │ ──► │  build  │ ──► │ push │ ──► │ deploy │
+│  (manual)   │     │ unit ║ integration (||)  │     │   JAR   │     │image │     │ GitOps │
+└─────────────┘     └──────────────────────────┘     └─────────┘     └──────┘     └────────┘
+```
+
+### Stages
+
+| Stage | Job | Descripción |
+|-------|-----|-------------|
+| `release` | `create-release` | Crea tag semántico (manual con `RELEASE_TYPE=patch\|minor\|major`) |
+| `test` | `test:unit` | Tests unitarios con Surefire (`-DskipIntegrationTests=true`) |
+| `test` | `test:integration` | Tests de integración con Failsafe + Testcontainers |
+| `build` | `build` | Empaqueta JAR (`-DskipTests`) |
+| `push` | `push` | Construye imagen Docker (branches, tags no-release) |
+| `push` | `push-release` | Construye imagen Docker (solo tags `vX.Y.Z`) |
+| `deploy` | `update-infra` | Actualiza `infra-k8s` para GitOps |
+
+### Tests en paralelo
+
+Los tests unit e integration corren en paralelo en jobs separados:
+
+```yaml
+test:unit:
+  script:
+    - mvn test -DskipIntegrationTests=true -B
+
+test:integration:
+  script:
+    - mvn verify -DskipUnitTests=true -B
+```
+
+### Testcontainers en CI
+
+Para que Testcontainers funcione en GitLab CI con Docker nativo (socket montado):
+
+```yaml
+test:integration:
+  variables:
+    TESTCONTAINERS_RYUK_DISABLED: "true"  # Sin Ryuk en CI
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq iproute2 > /dev/null
+  script:
+    - |
+      # Detectar IP del host Docker dinámicamente
+      DOCKER_HOST_IP=$(ip route | grep default | awk '{print $3}')
+      TESTCONTAINERS_HOST_OVERRIDE=$DOCKER_HOST_IP mvn verify -DskipUnitTests=true -B
+```
+
+**¿Por qué esta configuración?**
+
+1. **`TESTCONTAINERS_RYUK_DISABLED=true`**: Ryuk limpia contenedores huérfanos, pero falla al conectar en CI. Los contenedores se limpian automáticamente al terminar el job.
+
+2. **`TESTCONTAINERS_HOST_OVERRIDE`**: El runner de Maven corre en un contenedor Docker. Testcontainers crea PostgreSQL en el *host* Docker. Sin override, intenta conectar a `localhost` del contenedor del runner (incorrecto). Con el gateway IP del host, la conexión funciona.
+
+3. **`iproute2`**: La imagen Maven no incluye el comando `ip`. Se instala para detectar la IP del gateway.
+
+### Cache de Maven
+
+```yaml
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+cache:
+  key: maven-${CI_COMMIT_REF_SLUG}
+  paths:
+    - .m2/repository/
+```
+
+El caché de dependencias Maven se almacena en S3/MinIO y se reutiliza entre pipelines de la misma rama.
+
+### Crear release
+
+1. Ir a **CI/CD → Pipelines → Run Pipeline**
+2. Añadir variable: `RELEASE_TYPE` = `patch` | `minor` | `major`
+3. Click en **Run Pipeline**
+4. El job `create-release` crea el tag y dispara el pipeline de release
+
 ## Licencia
 
 MIT
