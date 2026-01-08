@@ -87,7 +87,7 @@ test:integration:
   variables:
     TESTCONTAINERS_RYUK_DISABLED: "true"
   script:
-    - mvn verify -DskipTests -B
+    - mvn verify -Dsurefire.skip=true -B
   artifacts:
     when: always
     paths:
