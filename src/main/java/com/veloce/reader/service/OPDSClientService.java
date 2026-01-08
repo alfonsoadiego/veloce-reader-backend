@@ -347,6 +347,20 @@ public class OPDSClientService {
         }
     }
 
+    /**
+     * Fetch a cover image from the OPDS server.
+     * Handles authentication and URL resolution.
+     *
+     * @param coverUrl The cover URL (relative or absolute)
+     * @return The cover image bytes
+     */
+    public byte[] fetchCover(String coverUrl) {
+        UserSettings settings = getSettingsOrThrow();
+        String resolvedUrl = resolveUrl(settings.getOpdsUrl(), coverUrl);
+        log.debug("Fetching cover from: {}", resolvedUrl);
+        return downloadFile(resolvedUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
+    }
+
     // ============ Private Helper Methods ============
 
     private UserSettings getSettingsOrThrow() {

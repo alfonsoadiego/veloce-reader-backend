@@ -8,6 +8,8 @@ import com.veloce.reader.service.OPDSClientService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -150,6 +152,40 @@ public class OPDSController {
                     "success", false,
                     "message", e.getMessage()
             ));
+        }
+    }
+
+    /**
+     * Proxy endpoint for fetching cover images from OPDS server.
+     * This is necessary because OPDS cover URLs may require authentication
+     * and may be blocked by CORS.
+     *
+     * @param url The cover URL (relative or absolute) to fetch
+     * @return The cover image bytes with appropriate content type
+     */
+    @GetMapping("/cover")
+    public ResponseEntity<byte[]> getCover(@RequestParam String url) {
+        log.debug("Proxying OPDS cover: {}", url);
+        try {
+            byte[] coverData = opdsClientService.fetchCover(url);
+
+            // Determine media type from URL
+            MediaType mediaType = MediaType.IMAGE_JPEG;
+            if (url.toLowerCase().endsWith(".png")) {
+                mediaType = MediaType.IMAGE_PNG;
+            } else if (url.toLowerCase().endsWith(".gif")) {
+                mediaType = MediaType.IMAGE_GIF;
+            } else if (url.toLowerCase().endsWith(".webp")) {
+                mediaType = MediaType.parseMediaType("image/webp");
+            }
+
+            return ResponseEntity.ok()
+                    .contentType(mediaType)
+                    .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400") // Cache for 24h
+                    .body(coverData);
+        } catch (Exception e) {
+            log.warn("Failed to fetch OPDS cover {}: {}", url, e.getMessage());
+            return ResponseEntity.notFound().build();
         }
     }
 }
