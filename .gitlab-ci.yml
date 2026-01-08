@@ -144,7 +144,6 @@ create-release:
       echo "Tag $NEW_TAG pushed - this will trigger the release pipeline"
   rules:
     - if: $CI_PIPELINE_SOURCE == "web" && $RELEASE_TYPE
-      when: manual
 
 # ============================================
 # PUSH STAGE - Kaniko for HTTP registry
