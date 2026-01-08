@@ -60,24 +60,45 @@ create-release:
       when: manual
 
 # ============================================
-# TEST STAGE - Uses host Docker socket
+# TEST STAGE - Unit and Integration in parallel
 # ============================================
 
-test:
+test:unit:
   stage: test
   image: maven:3.9-eclipse-temurin-24
-  variables:
-    TESTCONTAINERS_RYUK_DISABLED: "true"
   script:
-    - mvn verify -B
+    - mvn test -B
   artifacts:
     when: always
     paths:
       - target/surefire-reports/
-      - target/failsafe-reports/
     reports:
       junit:
         - target/surefire-reports/*.xml
+    expire_in: 7 days
+  rules:
+    - if: $RELEASE_TYPE
+      when: never
+    - when: always
+
+test:integration:
+  stage: test
+  image: maven:3.9-eclipse-temurin-24
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    TESTCONTAINERS_RYUK_DISABLED: "true"
+    TESTCONTAINERS_HOST_OVERRIDE: "docker"
+  script:
+    - mvn verify -DskipTests -B
+  artifacts:
+    when: always
+    paths:
+      - target/failsafe-reports/
+    reports:
+      junit:
         - target/failsafe-reports/*.xml
     expire_in: 7 days
   rules:
@@ -99,7 +120,8 @@ build:
       - target/*.jar
     expire_in: 1 day
   needs:
-    - test
+    - test:unit
+    - test:integration
   rules:
     - if: $RELEASE_TYPE
       when: never
