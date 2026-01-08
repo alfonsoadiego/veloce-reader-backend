@@ -84,8 +84,6 @@ test:unit:
 test:integration:
   stage: test
   image: maven:3.9-eclipse-temurin-24
-  variables:
-    TESTCONTAINERS_RYUK_DISABLED: "true"
   script:
     - mvn verify -Dsurefire.skip=true -B
   artifacts:
