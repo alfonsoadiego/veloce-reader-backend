@@ -10,12 +10,16 @@ import java.util.List;
  * @param chapters   List of chapters in reading order (spine order)
  * @param totalWords Total word count across all chapters
  * @param fileHash   SHA-256 hash of the file in format "sha256:abc123..."
+ * @param coverData  Raw cover image bytes (may be null if no cover found)
+ * @param coverMediaType Media type of the cover image (e.g., "image/jpeg")
  */
 public record ParsedEpub(
     EpubMetadata metadata,
     List<Chapter> chapters,
     int totalWords,
-    String fileHash
+    String fileHash,
+    byte[] coverData,
+    String coverMediaType
 ) {
     /**
      * Creates a ParsedEpub with validation.
@@ -33,5 +37,13 @@ public record ParsedEpub(
         if (fileHash == null || !fileHash.startsWith("sha256:")) {
             throw new IllegalArgumentException("File hash must be in format 'sha256:...'");
         }
+        // coverData and coverMediaType can be null
+    }
+
+    /**
+     * Checks if this EPUB has a cover image.
+     */
+    public boolean hasCover() {
+        return coverData != null && coverData.length > 0;
     }
 }

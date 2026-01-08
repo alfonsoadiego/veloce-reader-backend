@@ -87,6 +87,13 @@ public class LibraryService {
             // Store the file
             storageService.storeBook(book.getId(), file.getInputStream());
 
+            // Store cover if available
+            if (parsedEpub.hasCover()) {
+                storageService.storeCover(book.getId(),
+                    new java.io.ByteArrayInputStream(parsedEpub.coverData()));
+                log.debug("Stored cover for book: {}", book.getId());
+            }
+
             // Set cover URL
             book.setCoverUrl("/api/books/" + book.getId() + "/cover");
             book = bookRepository.save(book);
@@ -107,6 +114,33 @@ public class LibraryService {
      */
     @Transactional
     public BookResponse importBook(byte[] epubData, String filename) {
+        return importBook(epubData, filename, null, null);
+    }
+
+    /**
+     * Import a book from raw EPUB bytes with optional external cover.
+     *
+     * @param epubData The EPUB file content as bytes
+     * @param filename Original filename for the EPUB
+     * @param coverData Optional cover image data (from OPDS)
+     * @return The created book response
+     */
+    @Transactional
+    public BookResponse importBook(byte[] epubData, String filename, byte[] coverData) {
+        return importBook(epubData, filename, coverData, null);
+    }
+
+    /**
+     * Import a book from raw EPUB bytes with optional external cover and OPDS entry ID.
+     *
+     * @param epubData The EPUB file content as bytes
+     * @param filename Original filename for the EPUB
+     * @param coverData Optional cover image data (from OPDS)
+     * @param opdsEntryId Optional OPDS entry ID for tracking imports
+     * @return The created book response
+     */
+    @Transactional
+    public BookResponse importBook(byte[] epubData, String filename, byte[] coverData, String opdsEntryId) {
         try (InputStream epubStream = new java.io.ByteArrayInputStream(epubData)) {
             // Parse the EPUB
             ParsedEpub parsedEpub = epubParserService.parse(epubStream, filename);
@@ -126,6 +160,7 @@ public class LibraryService {
                     .isbn(parsedEpub.metadata().isbn())
                     .fileHash(parsedEpub.fileHash())
                     .totalWords(parsedEpub.totalWords())
+                    .opdsEntryId(opdsEntryId)
                     .build();
 
             // Save to database
@@ -134,11 +169,23 @@ public class LibraryService {
             // Store the file
             storageService.storeBook(book.getId(), new java.io.ByteArrayInputStream(epubData));
 
+            // Store cover: prefer external cover, fallback to embedded cover
+            if (coverData != null && coverData.length > 0) {
+                storageService.storeCover(book.getId(), new java.io.ByteArrayInputStream(coverData));
+                log.debug("Stored external cover for book: {}", book.getId());
+            } else if (parsedEpub.hasCover()) {
+                storageService.storeCover(book.getId(),
+                    new java.io.ByteArrayInputStream(parsedEpub.coverData()));
+                log.debug("Stored embedded cover for book: {}", book.getId());
+            }
+
             // Set cover URL
             book.setCoverUrl("/api/books/" + book.getId() + "/cover");
             book = bookRepository.save(book);
 
-            log.info("Imported book from OPDS: {} (id: {})", book.getTitle(), book.getId());
+            log.info("Imported book{}: {} (id: {})",
+                    opdsEntryId != null ? " from OPDS" : "",
+                    book.getTitle(), book.getId());
             return mapToResponse(book);
         } catch (IOException e) {
             log.error("Error importing book from OPDS", e);

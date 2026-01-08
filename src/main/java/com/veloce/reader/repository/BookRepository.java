@@ -27,4 +27,20 @@ public interface BookRepository extends JpaRepository<Book, String> {
      * @return true if a book with this hash exists
      */
     boolean existsByFileHash(String fileHash);
+
+    /**
+     * Finds a book by its OPDS entry ID.
+     *
+     * @param opdsEntryId The OPDS entry ID
+     * @return Optional containing the book if found
+     */
+    Optional<Book> findByOpdsEntryId(String opdsEntryId);
+
+    /**
+     * Checks if a book with the given OPDS entry ID exists.
+     *
+     * @param opdsEntryId The OPDS entry ID
+     * @return true if a book imported from this OPDS entry exists
+     */
+    boolean existsByOpdsEntryId(String opdsEntryId);
 }

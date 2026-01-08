@@ -48,6 +48,7 @@ import java.util.stream.IntStream;
 public class OPDSClientService {
 
     private final LibraryService libraryService;
+    private final com.veloce.reader.repository.BookRepository bookRepository;
 
     private static final String ATOM_NS = "http://www.w3.org/2005/Atom";
     private static final String OPDS_NS = "http://opds-spec.org/2010/catalog";
@@ -289,9 +290,26 @@ public class OPDSClientService {
                 settings.getOpdsPassword()
         );
 
-        // Import using LibraryService
+        // Download cover image if available
+        byte[] coverData = null;
+        String coverUrl = entry.getCoverUrl() != null ? entry.getCoverUrl() : entry.getThumbnailUrl();
+        if (coverUrl != null && !coverUrl.isBlank()) {
+            try {
+                coverData = downloadFile(
+                        resolveUrl(settings.getOpdsUrl(), coverUrl),
+                        settings.getOpdsUsername(),
+                        settings.getOpdsPassword()
+                );
+                log.debug("Downloaded cover image: {} bytes from {}", coverData.length, coverUrl);
+            } catch (Exception e) {
+                log.warn("Failed to download cover from {}: {}", coverUrl, e.getMessage());
+                // Continue without cover - will use embedded cover or default
+            }
+        }
+
+        // Import using LibraryService with OPDS entry ID for tracking
         String filename = entry.getTitle().replaceAll("[^a-zA-Z0-9.-]", "_") + ".epub";
-        var bookResponse = libraryService.importBook(epubData, filename);
+        var bookResponse = libraryService.importBook(epubData, filename, coverData, entryId);
 
         return bookResponse.getId();
     }
@@ -599,6 +617,15 @@ public class OPDSClientService {
         String coverUrl = findLinkHref(entry.getLinks(), REL_IMAGE);
         String thumbnailUrl = findLinkHref(entry.getLinks(), REL_THUMBNAIL);
 
+        // Check if this entry has already been imported to local library
+        boolean inLibrary = false;
+        String localBookId = null;
+        var existingBook = bookRepository.findByOpdsEntryId(entry.getId());
+        if (existingBook.isPresent()) {
+            inLibrary = true;
+            localBookId = existingBook.get().getId();
+        }
+
         return OPDSEntryResponse.builder()
                 .id(entry.getId())
                 .title(entry.getTitle())
@@ -612,7 +639,8 @@ public class OPDSClientService {
                 .coverUrl(coverUrl)
                 .thumbnailUrl(thumbnailUrl != null ? thumbnailUrl : coverUrl)
                 .downloadLinks(downloadLinks)
-                .inLibrary(false) // TODO: Check against local library when Module 4 is implemented
+                .inLibrary(inLibrary)
+                .localBookId(localBookId)
                 .build();
     }
 

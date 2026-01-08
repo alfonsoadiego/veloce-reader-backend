@@ -132,10 +132,28 @@ public class EpubParserService {
                 .mapToInt(Chapter::wordCount)
                 .sum();
 
-        log.info("Successfully parsed EPUB '{}': {} chapters, {} total words",
-                metadata.title(), chapters.size(), totalWords);
+        // Extract cover image
+        byte[] coverData = null;
+        String coverMediaType = null;
+        Resource coverImage = book.getCoverImage();
+        if (coverImage != null) {
+            try {
+                coverData = coverImage.getData();
+                coverMediaType = coverImage.getMediaType() != null
+                        ? coverImage.getMediaType().getName()
+                        : "image/jpeg";
+                log.debug("Extracted cover image: {} bytes, type: {}", coverData.length, coverMediaType);
+            } catch (IOException e) {
+                log.warn("Failed to extract cover image from EPUB: {}", e.getMessage());
+            }
+        } else {
+            log.debug("No cover image found in EPUB: {}", fileName);
+        }
 
-        return new ParsedEpub(metadata, chapters, totalWords, fileHash);
+        log.info("Successfully parsed EPUB '{}': {} chapters, {} total words, cover: {}",
+                metadata.title(), chapters.size(), totalWords, coverData != null);
+
+        return new ParsedEpub(metadata, chapters, totalWords, fileHash, coverData, coverMediaType);
     }
 
     /**

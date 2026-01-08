@@ -52,6 +52,13 @@ public class Book {
     @Column(nullable = false)
     private int totalWords;
 
+    /**
+     * OPDS entry ID if this book was imported from OPDS.
+     * Used to track which books have already been imported.
+     */
+    @Column(unique = true)
+    private String opdsEntryId;
+
     @Column(nullable = false)
     private Instant createdAt;
 

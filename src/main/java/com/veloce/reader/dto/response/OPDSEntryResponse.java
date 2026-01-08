@@ -90,7 +90,7 @@ public class OPDSEntryResponse {
     /**
      * Local book ID if already imported
      */
-    private Long localBookId;
+    private String localBookId;
 
     /**
      * Represents a download link for an OPDS entry
