@@ -259,14 +259,51 @@ public class OPDSClientService {
     public OPDSEntryResponse getEntry(String entryId) {
         UserSettings settings = getSettingsOrThrow();
 
-        // Fetch root catalog and search for entry
-        // This is a simplified approach; in practice you might need to navigate through the catalog
+        // First try to find in the main catalog
         OPDSCatalogResponse catalog = getCatalog();
 
-        return catalog.getEntries().stream()
+        Optional<OPDSEntryResponse> found = catalog.getEntries().stream()
                 .filter(entry -> entryId.equals(entry.getId()))
-                .findFirst()
-                .orElseThrow(() -> new OPDSEntryNotFoundException(entryId));
+                .findFirst();
+
+        if (found.isPresent()) {
+            return found.get();
+        }
+
+        // If not found, follow pagination links to search all pages
+        String nextPageUrl = catalog.getNavigation() != null ? catalog.getNavigation().getNext() : null;
+        int maxPages = 50; // Limit to prevent infinite loops
+        int pageCount = 0;
+
+        while (nextPageUrl != null && pageCount < maxPages) {
+            pageCount++;
+            log.debug("Searching for entry {} in page {} ({})", entryId, pageCount + 1, nextPageUrl);
+
+            try {
+                String resolvedUrl = resolveUrl(settings.getOpdsUrl(), nextPageUrl);
+                String feedXml = fetchFeed(resolvedUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
+                OPDSFeed feed = parseFeed(feedXml, resolvedUrl);
+                OPDSCatalogResponse pageResponse = convertToCatalogResponse(feed, settings.getOpdsServerName());
+
+                found = pageResponse.getEntries().stream()
+                        .filter(entry -> entryId.equals(entry.getId()))
+                        .findFirst();
+
+                if (found.isPresent()) {
+                    log.info("Found entry {} on page {}", entryId, pageCount + 1);
+                    return found.get();
+                }
+
+                nextPageUrl = pageResponse.getNavigation() != null ? pageResponse.getNavigation().getNext() : null;
+            } catch (Exception e) {
+                log.warn("Error fetching page {}: {}", nextPageUrl, e.getMessage());
+                break;
+            }
+        }
+
+        // If still not found after all pages, throw exception
+        log.warn("Entry {} not found after searching {} pages", entryId, pageCount + 1);
+        throw new OPDSEntryNotFoundException(entryId);
     }
 
 
