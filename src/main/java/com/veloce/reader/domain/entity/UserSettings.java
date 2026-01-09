@@ -66,6 +66,76 @@ public class UserSettings {
     @Builder.Default
     private Integer defaultWpm = 300;
 
+    // =====================
+    // RSVP Delay Multipliers (percentage, 100 = default/no change)
+    // =====================
+
+    /**
+     * Delay multiplier for long words (> 8 chars). Base: 50ms.
+     * Value is percentage: 100 = 50ms, 200 = 100ms, 0 = disabled
+     */
+    @Column(name = "delay_long_word")
+    @Builder.Default
+    private Integer delayLongWord = 100;
+
+    /**
+     * Delay multiplier for very long words (> 12 chars). Base: 100ms.
+     * Value is percentage: 100 = 100ms, 200 = 200ms, 0 = disabled
+     */
+    @Column(name = "delay_very_long_word")
+    @Builder.Default
+    private Integer delayVeryLongWord = 100;
+
+    /**
+     * Delay multiplier for commas. Base: 80ms.
+     * Value is percentage: 100 = 80ms, 200 = 160ms, 0 = disabled
+     */
+    @Column(name = "delay_comma")
+    @Builder.Default
+    private Integer delayComma = 100;
+
+    /**
+     * Delay multiplier for semicolons and colons. Base: 100ms.
+     * Value is percentage: 100 = 100ms, 200 = 200ms, 0 = disabled
+     */
+    @Column(name = "delay_semicolon_colon")
+    @Builder.Default
+    private Integer delaySemicolonColon = 100;
+
+    /**
+     * Delay multiplier for sentence endings (. ! ?). Base: 150ms.
+     * Value is percentage: 100 = 150ms, 200 = 300ms, 0 = disabled
+     */
+    @Column(name = "delay_sentence_end")
+    @Builder.Default
+    private Integer delaySentenceEnd = 100;
+
+    /**
+     * Delay multiplier for paragraph endings. Base: 200ms.
+     * Value is percentage: 100 = 200ms, 200 = 400ms, 0 = disabled
+     */
+    @Column(name = "delay_paragraph_end")
+    @Builder.Default
+    private Integer delayParagraphEnd = 100;
+
+    // =====================
+    // RSVP Animation Settings
+    // =====================
+
+    /**
+     * Whether fade animation is enabled for word transitions
+     */
+    @Column(name = "fade_animation_enabled")
+    @Builder.Default
+    private Boolean fadeAnimationEnabled = true;
+
+    /**
+     * Duration of fade animation in milliseconds (10-100ms recommended)
+     */
+    @Column(name = "fade_duration_ms")
+    @Builder.Default
+    private Integer fadeDurationMs = 30;
+
     /**
      * Created timestamp
      */
