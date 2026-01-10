@@ -130,11 +130,11 @@ public class UserSettings {
     private Boolean fadeAnimationEnabled = true;
 
     /**
-     * Duration of drop animation in milliseconds (40-150ms recommended)
+     * Duration of fade animation in milliseconds (10-100ms recommended)
      */
     @Column(name = "fade_duration_ms")
     @Builder.Default
-    private Integer fadeDurationMs = 80;
+    private Integer fadeDurationMs = 30;
 
     /**
      * Created timestamp
