@@ -36,6 +36,12 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("Reading progress not found", "PROGRESS_NOT_FOUND"));
     }
 
+    @ExceptionHandler(NoteNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoteNotFound(NoteNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ErrorResponse.of(ex.getMessage(), "NOTE_NOT_FOUND"));
+    }
+
     @ExceptionHandler(InvalidEpubException.class)
     public ResponseEntity<ErrorResponse> handleInvalidEpub(InvalidEpubException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
