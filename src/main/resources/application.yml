@@ -116,3 +116,42 @@ management:
       show-values: never
     configprops:
       show-values: never
+
+---
+spring:
+  config:
+    activate:
+      on-profile: staging
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/veloce_reader_staging}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:veloce}
+    password: ${DB_PASSWORD:veloce}
+
+  h2:
+    console:
+      enabled: false
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+veloce:
+  storage:
+    books-path: ${VELOCE_STORAGE_BOOKS_PATH:/data/books}
+    covers-path: ${VELOCE_STORAGE_COVERS_PATH:/data/covers}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+      show-components: when_authorized
+    env:
+      show-values: never
+    configprops:
+      show-values: never
