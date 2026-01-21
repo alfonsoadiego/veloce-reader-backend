@@ -116,10 +116,10 @@ public class SettingsService {
                 .fadeDurationMs(settings.getFadeDurationMs())
                 // Reading
                 .defaultWpm(settings.getDefaultWpm())
-                // Chapter end settings
-                .chapterEndModalEnabled(settings.getChapterEndModalEnabled())
-                .chapterEndAutoContinue(settings.getChapterEndAutoContinue())
-                .chapterEndTimeoutSeconds(settings.getChapterEndTimeoutSeconds())
+                // Chapter end settings (with null handling for existing DB rows)
+                .chapterEndModalEnabled(settings.getChapterEndModalEnabled() != null ? settings.getChapterEndModalEnabled() : true)
+                .chapterEndAutoContinue(settings.getChapterEndAutoContinue() != null ? settings.getChapterEndAutoContinue() : false)
+                .chapterEndTimeoutSeconds(settings.getChapterEndTimeoutSeconds() != null ? settings.getChapterEndTimeoutSeconds() : 3)
                 // Base delays for frontend reference
                 .baseDelays(RSVPSettingsResponse.defaultBaseDelays())
                 .build();
