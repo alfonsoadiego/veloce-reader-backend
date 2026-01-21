@@ -160,12 +160,6 @@ push:
     - docker push "${IMAGE_NAME}:${CI_COMMIT_SHA}"
     - docker push "${IMAGE_NAME}:${CI_COMMIT_REF_SLUG}"
     - docker push "${IMAGE_NAME}:latest"
-    # Extract and save digest for deploy-staging job
-    - DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_NAME}:${CI_COMMIT_SHA}" | cut -d'@' -f2)
-    - echo "IMAGE_DIGEST=${DIGEST}" > deploy.env
-  artifacts:
-    reports:
-      dotenv: deploy.env
   needs:
     - build
   rules:
@@ -208,10 +202,10 @@ deploy-staging:
     - |
       git clone "http://veloce-ci:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
       cd infra-k8s
-      echo "Updating backend.image.tag to @${IMAGE_DIGEST}"
-      yq -i ".backend.image.tag = \"@${IMAGE_DIGEST}\"" "${VALUES_FILE}"
+      echo "Updating backend.image.tag to ${CI_COMMIT_SHA}"
+      yq -i ".backend.image.tag = \"${CI_COMMIT_SHA}\"" "${VALUES_FILE}"
       git add "${VALUES_FILE}"
-      git commit -m "chore(veloce-reader): deploy backend staging @${IMAGE_DIGEST:0:12}"
+      git commit -m "chore(veloce-reader): deploy backend staging ${CI_COMMIT_SHORT_SHA}"
       git push
   needs:
     - push
