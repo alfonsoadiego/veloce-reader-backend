@@ -160,6 +160,12 @@ push:
     - docker push "${IMAGE_NAME}:${CI_COMMIT_SHA}"
     - docker push "${IMAGE_NAME}:${CI_COMMIT_REF_SLUG}"
     - docker push "${IMAGE_NAME}:latest"
+    # Extract and save digest for deploy-staging job
+    - DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_NAME}:${CI_COMMIT_SHA}" | cut -d'@' -f2)
+    - echo "IMAGE_DIGEST=${DIGEST}" > deploy.env
+  artifacts:
+    reports:
+      dotenv: deploy.env
   needs:
     - build
   rules:
@@ -186,6 +192,35 @@ push-release:
 # ============================================
 # DEPLOY STAGE - Update infra-k8s for GitOps
 # ============================================
+
+deploy-staging:
+  stage: deploy
+  image: alpine:3.19
+  variables:
+    GIT_STRATEGY: none
+    INFRA_REPO_URL: "192.168.1.11/kubernetes/infra-k8s.git"
+    VALUES_FILE: "apps/veloce-reader/values-staging.yaml"
+  before_script:
+    - apk add --no-cache git yq
+    - git config --global user.email "ci@veloce-reader"
+    - git config --global user.name "Veloce CI"
+  script:
+    - |
+      git clone "http://veloce-ci:${INFRA_REPO_TOKEN}@${INFRA_REPO_URL}" infra-k8s
+      cd infra-k8s
+      echo "Updating backend.image.tag to @${IMAGE_DIGEST}"
+      yq -i ".backend.image.tag = \"@${IMAGE_DIGEST}\"" "${VALUES_FILE}"
+      git add "${VALUES_FILE}"
+      git commit -m "chore(veloce-reader): deploy backend staging @${IMAGE_DIGEST:0:12}"
+      git push
+  needs:
+    - push
+  rules:
+    - if: $RELEASE_TYPE
+      when: never
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 update-infra:
   stage: deploy
