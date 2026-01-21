@@ -78,6 +78,17 @@ public class SettingsService {
             settings.setDefaultWpm(request.getDefaultWpm());
         }
 
+        // Update chapter end settings (only if provided)
+        if (request.getChapterEndModalEnabled() != null) {
+            settings.setChapterEndModalEnabled(request.getChapterEndModalEnabled());
+        }
+        if (request.getChapterEndAutoContinue() != null) {
+            settings.setChapterEndAutoContinue(request.getChapterEndAutoContinue());
+        }
+        if (request.getChapterEndTimeoutSeconds() != null) {
+            settings.setChapterEndTimeoutSeconds(request.getChapterEndTimeoutSeconds());
+        }
+
         UserSettings savedSettings = userSettingsRepository.save(settings);
         log.info("Updated RSVP settings: fadeEnabled={}, defaultWpm={}",
                 savedSettings.getFadeAnimationEnabled(), savedSettings.getDefaultWpm());
@@ -105,6 +116,10 @@ public class SettingsService {
                 .fadeDurationMs(settings.getFadeDurationMs())
                 // Reading
                 .defaultWpm(settings.getDefaultWpm())
+                // Chapter end settings
+                .chapterEndModalEnabled(settings.getChapterEndModalEnabled())
+                .chapterEndAutoContinue(settings.getChapterEndAutoContinue())
+                .chapterEndTimeoutSeconds(settings.getChapterEndTimeoutSeconds())
                 // Base delays for frontend reference
                 .baseDelays(RSVPSettingsResponse.defaultBaseDelays())
                 .build();

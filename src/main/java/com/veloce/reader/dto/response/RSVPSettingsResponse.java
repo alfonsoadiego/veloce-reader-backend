@@ -73,6 +73,25 @@ public class RSVPSettingsResponse {
     private Integer defaultWpm;
 
     // =====================
+    // Chapter End Settings
+    // =====================
+
+    /**
+     * Whether to show the modal at the end of each chapter.
+     */
+    private Boolean chapterEndModalEnabled;
+
+    /**
+     * Whether to automatically continue to the next chapter.
+     */
+    private Boolean chapterEndAutoContinue;
+
+    /**
+     * Timeout in seconds before auto-continuing to next chapter.
+     */
+    private Integer chapterEndTimeoutSeconds;
+
+    // =====================
     // Base Delay Values (for frontend reference)
     // =====================
 

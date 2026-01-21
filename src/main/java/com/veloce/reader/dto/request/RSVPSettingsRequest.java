@@ -84,4 +84,25 @@ public class RSVPSettingsRequest {
     @Min(value = 50, message = "WPM must be at least 50")
     @Max(value = 1000, message = "WPM must be at most 1000")
     private Integer defaultWpm;
+
+    // =====================
+    // Chapter End Settings
+    // =====================
+
+    /**
+     * Whether to show the modal at the end of each chapter.
+     */
+    private Boolean chapterEndModalEnabled;
+
+    /**
+     * Whether to automatically continue to the next chapter.
+     */
+    private Boolean chapterEndAutoContinue;
+
+    /**
+     * Timeout in seconds before auto-continuing to next chapter.
+     */
+    @Min(value = 1, message = "Timeout must be at least 1 second")
+    @Max(value = 10, message = "Timeout must be at most 10 seconds")
+    private Integer chapterEndTimeoutSeconds;
 }

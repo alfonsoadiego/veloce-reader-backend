@@ -136,6 +136,31 @@ public class UserSettings {
     @Builder.Default
     private Integer fadeDurationMs = 30;
 
+    // =====================
+    // Chapter End Settings
+    // =====================
+
+    /**
+     * Whether to show the modal at the end of each chapter
+     */
+    @Column(name = "chapter_end_modal_enabled")
+    @Builder.Default
+    private Boolean chapterEndModalEnabled = true;
+
+    /**
+     * Whether to automatically continue to the next chapter
+     */
+    @Column(name = "chapter_end_auto_continue")
+    @Builder.Default
+    private Boolean chapterEndAutoContinue = false;
+
+    /**
+     * Timeout in seconds before auto-continuing to next chapter (1-10)
+     */
+    @Column(name = "chapter_end_timeout_seconds")
+    @Builder.Default
+    private Integer chapterEndTimeoutSeconds = 3;
+
     /**
      * Created timestamp
      */
