@@ -68,9 +68,10 @@ public class BookController {
         }
 
         // Content changed or not cached - return full response with cache headers
+        // No must-revalidate: browser uses cache directly for 7 days without server contact
         BookContentResponse content = libraryService.getBookContent(id);
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).mustRevalidate())
+                .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS))
                 .eTag(eTag)
                 .body(content);
     }
