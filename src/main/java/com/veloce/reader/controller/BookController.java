@@ -4,13 +4,16 @@ import com.veloce.reader.dto.response.BookContentResponse;
 import com.veloce.reader.dto.response.BookResponse;
 import com.veloce.reader.service.LibraryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * REST controller for book management operations.
@@ -45,13 +48,31 @@ public class BookController {
 
     /**
      * Retrieves the tokenized content of a book for RSVP reading.
+     * Supports ETag-based caching to avoid re-downloading large content.
      *
      * @param id Book ID
-     * @return Tokenized book content
+     * @param request WebRequest for ETag checking
+     * @return Tokenized book content or 304 Not Modified
      */
     @GetMapping("/{id}/content")
-    public ResponseEntity<BookContentResponse> getBookContent(@PathVariable String id) {
-        return ResponseEntity.ok(libraryService.getBookContent(id));
+    public ResponseEntity<BookContentResponse> getBookContent(
+            @PathVariable String id,
+            WebRequest request) {
+        // Get the book's file hash to use as ETag
+        String eTag = libraryService.getBookFileHash(id);
+
+        // Check if client has cached version (If-None-Match header)
+        if (request.checkNotModified(eTag)) {
+            // Return 304 Not Modified - browser will use cached version
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build();
+        }
+
+        // Content changed or not cached - return full response with cache headers
+        BookContentResponse content = libraryService.getBookContent(id);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).mustRevalidate())
+                .eTag(eTag)
+                .body(content);
     }
 
     /**
@@ -79,13 +100,27 @@ public class BookController {
 
     /**
      * Retrieves the cover image for a book.
+     * Supports ETag-based caching.
      *
      * @param id Book ID
-     * @return Cover image bytes
+     * @param request WebRequest for ETag checking
+     * @return Cover image bytes or 304 Not Modified
      */
     @GetMapping(value = "/{id}/cover", produces = MediaType.IMAGE_JPEG_VALUE)
-    public ResponseEntity<byte[]> getBookCover(@PathVariable String id) {
+    public ResponseEntity<byte[]> getBookCover(
+            @PathVariable String id,
+            WebRequest request) {
+        // Use file hash as ETag for cover as well
+        String eTag = libraryService.getBookFileHash(id);
+
+        if (request.checkNotModified(eTag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build();
+        }
+
         byte[] cover = libraryService.getBookCover(id);
-        return ResponseEntity.ok(cover);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(30, TimeUnit.DAYS))
+                .eTag(eTag)
+                .body(cover);
     }
 }

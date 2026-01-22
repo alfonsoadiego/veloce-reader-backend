@@ -44,6 +44,18 @@ public class LibraryService {
         return mapToResponse(book);
     }
 
+    /**
+     * Gets the file hash of a book for ETag caching.
+     *
+     * @param id Book ID
+     * @return File hash string
+     */
+    public String getBookFileHash(String id) {
+        Book book = bookRepository.findById(id)
+                .orElseThrow(() -> new BookNotFoundException(id));
+        return book.getFileHash();
+    }
+
     public BookContentResponse getBookContent(String id) {
         Book book = bookRepository.findById(id)
                 .orElseThrow(() -> new BookNotFoundException(id));
