@@ -607,8 +607,8 @@ class TextProcessorServiceTest {
             List<RSVPTokenResponse> tokens = result.getChapters().get(0).getTokens();
             // "First" - not paragraph end
             assertFalse(tokens.get(0).isParagraphEnd());
-            // "paragraph" (first one) - not paragraph end since not last
-            assertFalse(tokens.get(1).isParagraphEnd());
+            // "paragraph" (first one) - IS paragraph end (last word of first paragraph)
+            assertTrue(tokens.get(1).isParagraphEnd());
             // "Second" - not paragraph end
             assertFalse(tokens.get(2).isParagraphEnd());
             // "paragraph" (second one) - is paragraph end (last word of last paragraph)
@@ -626,14 +626,14 @@ class TextProcessorServiceTest {
             // When
             BookContentResponse result = textProcessorService.tokenize(epub);
 
-            // Then: Only the very last word should be marked as paragraph end based on implementation
+            // Then: Last word of each paragraph should be marked as paragraph end
             List<RSVPTokenResponse> tokens = result.getChapters().get(0).getTokens();
             assertFalse(tokens.get(0).isParagraphEnd()); // "Para"
-            assertFalse(tokens.get(1).isParagraphEnd()); // "one"
+            assertTrue(tokens.get(1).isParagraphEnd());  // "one" - last word of first paragraph
             assertFalse(tokens.get(2).isParagraphEnd()); // "Para"
-            assertFalse(tokens.get(3).isParagraphEnd()); // "two"
+            assertTrue(tokens.get(3).isParagraphEnd());  // "two" - last word of second paragraph
             assertFalse(tokens.get(4).isParagraphEnd()); // "Para"
-            assertTrue(tokens.get(5).isParagraphEnd());  // "three" - last word of last paragraph
+            assertTrue(tokens.get(5).isParagraphEnd());  // "three" - last word of third paragraph
         }
 
         @Test
@@ -940,6 +940,36 @@ class TextProcessorServiceTest {
             assertEquals(2, result.getTotalTokens());
             assertEquals("Hello", result.getChapters().get(0).getTokens().get(0).getWord());
             assertEquals("Mundo", result.getChapters().get(0).getTokens().get(1).getWord());
+        }
+
+        @Test
+        @DisplayName("given accented words when tokenizing then should count accented characters for length delay")
+        void givenAccentedWords_whenTokenizing_thenShouldCountAccentedCharactersForLengthDelay() {
+            // Given: "información" has 11 letters including ó - should be long word (>8)
+            Chapter chapter = createChapter("ch1", "Chapter 1", 0, "información test", 2);
+            ParsedEpub epub = createParsedEpub(List.of(chapter), 2);
+
+            // When
+            BookContentResponse result = textProcessorService.tokenize(epub);
+
+            // Then: 11 chars (>8, <=12): 50ms long word delay (not paragraph end)
+            RSVPTokenResponse token = result.getChapters().get(0).getTokens().get(0);
+            assertEquals(50, token.getDelayMs());
+        }
+
+        @Test
+        @DisplayName("given very long accented word when tokenizing then should apply very long word delay")
+        void givenVeryLongAccentedWord_whenTokenizing_thenShouldApplyVeryLongWordDelay() {
+            // Given: "administración" has 14 letters including ó - should be very long word (>12)
+            Chapter chapter = createChapter("ch1", "Chapter 1", 0, "administración test", 2);
+            ParsedEpub epub = createParsedEpub(List.of(chapter), 2);
+
+            // When
+            BookContentResponse result = textProcessorService.tokenize(epub);
+
+            // Then: 14 chars (>12): 100ms very long word delay (not paragraph end)
+            RSVPTokenResponse token = result.getChapters().get(0).getTokens().get(0);
+            assertEquals(100, token.getDelayMs());
         }
 
         @Test

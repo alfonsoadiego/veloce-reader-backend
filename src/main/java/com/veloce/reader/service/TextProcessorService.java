@@ -40,7 +40,7 @@ public class TextProcessorService {
                     String word = words[wIdx];
                     if (word.isEmpty()) continue;
 
-                    boolean isParagraphEnd = (pIdx == paragraphs.length - 1) && (wIdx == words.length - 1);
+                    boolean isParagraphEnd = (wIdx == words.length - 1);
                     boolean isSentenceEnd = isSentenceEnding(word);
                     int delay = calculateDelay(word, isSentenceEnd, isParagraphEnd);
 
@@ -77,7 +77,8 @@ public class TextProcessorService {
 
     private int calculateDelay(String word, boolean isSentenceEnd, boolean isParagraphEnd) {
         int delay = 0;
-        int length = word.replaceAll("[^a-zA-Z0-9]", "").length();
+        // Use Unicode categories: \p{L} for letters (including accented), \p{N} for numbers
+        int length = word.replaceAll("[^\\p{L}\\p{N}]", "").length();
 
         // Length-based delay
         if (length > 12) {
