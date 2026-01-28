@@ -152,6 +152,7 @@ create-release:
 push:
   stage: push
   image: docker:27
+  resource_group: docker-build
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf "%s:%s" "${CI_REGISTRY_USER}" "${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n')\"}}}" > ~/.docker/config.json
@@ -172,6 +173,7 @@ push:
 push-release:
   stage: push
   image: docker:27
+  resource_group: docker-build
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf "%s:%s" "${CI_REGISTRY_USER}" "${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n')\"}}}" > ~/.docker/config.json
