@@ -41,6 +41,7 @@ test:unit:
 test:integration:
   stage: test
   image: maven:3.9-eclipse-temurin-24
+  resource_group: docker-build
   variables:
     TESTCONTAINERS_RYUK_DISABLED: "true"
   before_script:
