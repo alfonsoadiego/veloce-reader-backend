@@ -212,7 +212,8 @@ public class EpubValidationService {
 
                 zis.closeEntry();
             }
-        } catch (InvalidEpubException | EpubSecurityException e) {
+        } catch (InvalidEpubException e) {
+            // Also covers EpubSecurityException (subclass)
             throw e;
         } catch (IOException e) {
             throw InvalidEpubException.invalidFormat(filename,
