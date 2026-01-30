@@ -412,7 +412,7 @@ class LibraryServiceTest {
         void givenIOExceptionDuringUpload_whenUploadBook_thenThrowsRuntimeException() throws IOException {
             // Given
             MultipartFile file = mock(MultipartFile.class);
-            when(file.getInputStream()).thenThrow(new IOException("File read error"));
+            when(file.getBytes()).thenThrow(new IOException("File read error"));
 
             // When & Then
             assertThatThrownBy(() -> libraryService.uploadBook(file, TEST_USER))
