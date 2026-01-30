@@ -4,6 +4,7 @@ import com.veloce.reader.dto.request.CreateNoteRequest;
 import com.veloce.reader.dto.request.UpdateNoteRequest;
 import com.veloce.reader.dto.response.NoteResponse;
 import com.veloce.reader.service.NoteService;
+import com.veloce.reader.util.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,7 +31,8 @@ public class NoteController {
      */
     @GetMapping("/{bookId}/notes")
     public ResponseEntity<List<NoteResponse>> getNotesByBook(@PathVariable String bookId) {
-        return ResponseEntity.ok(noteService.getNotesByBook(bookId));
+        String userId = SecurityUtils.getCurrentUserId();
+        return ResponseEntity.ok(noteService.getNotesByBook(bookId, userId));
     }
 
     /**
@@ -44,7 +46,8 @@ public class NoteController {
     public ResponseEntity<List<NoteResponse>> getNotesByChapter(
             @PathVariable String bookId,
             @PathVariable String chapterId) {
-        return ResponseEntity.ok(noteService.getNotesByChapter(bookId, chapterId));
+        String userId = SecurityUtils.getCurrentUserId();
+        return ResponseEntity.ok(noteService.getNotesByChapter(bookId, chapterId, userId));
     }
 
     /**
@@ -58,8 +61,9 @@ public class NoteController {
     public ResponseEntity<NoteResponse> createNote(
             @PathVariable String bookId,
             @Valid @RequestBody CreateNoteRequest request) {
+        String userId = SecurityUtils.getCurrentUserId();
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(noteService.createNote(bookId, request));
+                .body(noteService.createNote(bookId, request, userId));
     }
 
     /**
@@ -75,7 +79,8 @@ public class NoteController {
             @PathVariable String bookId,
             @PathVariable String noteId,
             @Valid @RequestBody UpdateNoteRequest request) {
-        return ResponseEntity.ok(noteService.updateNote(bookId, noteId, request));
+        String userId = SecurityUtils.getCurrentUserId();
+        return ResponseEntity.ok(noteService.updateNote(bookId, noteId, request, userId));
     }
 
     /**
@@ -88,7 +93,8 @@ public class NoteController {
     public ResponseEntity<Void> deleteNote(
             @PathVariable String bookId,
             @PathVariable String noteId) {
-        noteService.deleteNote(bookId, noteId);
+        String userId = SecurityUtils.getCurrentUserId();
+        noteService.deleteNote(bookId, noteId, userId);
         return ResponseEntity.noContent().build();
     }
 }

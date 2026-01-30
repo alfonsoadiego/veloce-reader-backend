@@ -3,6 +3,7 @@ package com.veloce.reader.controller;
 import com.veloce.reader.dto.request.RSVPSettingsRequest;
 import com.veloce.reader.dto.response.RSVPSettingsResponse;
 import com.veloce.reader.service.SettingsService;
+import com.veloce.reader.util.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +32,8 @@ public class SettingsController {
     @GetMapping("/rsvp")
     public ResponseEntity<RSVPSettingsResponse> getRSVPSettings() {
         log.debug("GET /api/settings/rsvp");
-        RSVPSettingsResponse settings = settingsService.getRSVPSettings();
+        String userId = SecurityUtils.getCurrentUserId();
+        RSVPSettingsResponse settings = settingsService.getRSVPSettings(userId);
         return ResponseEntity.ok(settings);
     }
 
@@ -47,7 +49,8 @@ public class SettingsController {
     public ResponseEntity<RSVPSettingsResponse> updateRSVPSettings(
             @Valid @RequestBody RSVPSettingsRequest request) {
         log.debug("PUT /api/settings/rsvp: {}", request);
-        RSVPSettingsResponse settings = settingsService.updateRSVPSettings(request);
+        String userId = SecurityUtils.getCurrentUserId();
+        RSVPSettingsResponse settings = settingsService.updateRSVPSettings(request, userId);
         return ResponseEntity.ok(settings);
     }
 }

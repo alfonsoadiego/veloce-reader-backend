@@ -3,6 +3,7 @@ package com.veloce.reader.controller;
 import com.veloce.reader.dto.request.UpdateProgressRequest;
 import com.veloce.reader.dto.response.ReadingProgressResponse;
 import com.veloce.reader.service.ReadingProgressService;
+import com.veloce.reader.util.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +27,8 @@ public class ReaderController {
      */
     @GetMapping("/{bookId}/progress")
     public ResponseEntity<ReadingProgressResponse> getProgress(@PathVariable String bookId) {
-        return ResponseEntity.ok(readingProgressService.getProgress(bookId));
+        String userId = SecurityUtils.getCurrentUserId();
+        return ResponseEntity.ok(readingProgressService.getProgress(bookId, userId));
     }
 
     /**
@@ -41,7 +43,8 @@ public class ReaderController {
     public ResponseEntity<ReadingProgressResponse> updateProgress(
             @PathVariable String bookId,
             @Valid @RequestBody UpdateProgressRequest request) {
-        return ResponseEntity.ok(readingProgressService.updateProgress(bookId, request));
+        String userId = SecurityUtils.getCurrentUserId();
+        return ResponseEntity.ok(readingProgressService.updateProgress(bookId, request, userId));
     }
 
     /**
@@ -51,7 +54,8 @@ public class ReaderController {
      */
     @DeleteMapping("/{bookId}/progress")
     public ResponseEntity<Void> deleteProgress(@PathVariable String bookId) {
-        readingProgressService.deleteProgress(bookId);
+        String userId = SecurityUtils.getCurrentUserId();
+        readingProgressService.deleteProgress(bookId, userId);
         return ResponseEntity.noContent().build();
     }
 }

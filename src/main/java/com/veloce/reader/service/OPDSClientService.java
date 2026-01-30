@@ -73,7 +73,7 @@ public class OPDSClientService {
 
 
     @Transactional
-    public OPDSConfigResponse configure(OPDSConfigRequest request) {
+    public OPDSConfigResponse configure(OPDSConfigRequest request, String userId) {
         log.info("Configuring OPDS server: {}", request.getUrl());
 
         // Test connection first
@@ -88,7 +88,7 @@ public class OPDSClientService {
         }
 
         // Save configuration regardless of connection test
-        UserSettings settings = userSettingsRepository.getOrCreateSettings();
+        UserSettings settings = userSettingsRepository.getOrCreateSettings(userId);
         settings.setOpdsUrl(normalizeUrl(request.getUrl()));
         settings.setOpdsUsername(request.getUsername());
         settings.setOpdsPassword(request.getPassword());
@@ -114,8 +114,8 @@ public class OPDSClientService {
     }
 
 
-    public OPDSConfigResponse getConfiguration() {
-        Optional<UserSettings> settingsOpt = userSettingsRepository.getSettings();
+    public OPDSConfigResponse getConfiguration(String userId) {
+        Optional<UserSettings> settingsOpt = userSettingsRepository.findByUserId(userId);
 
         if (settingsOpt.isEmpty() || settingsOpt.get().getOpdsUrl() == null) {
             return OPDSConfigResponse.builder()
@@ -135,13 +135,13 @@ public class OPDSClientService {
     }
 
 
-    public OPDSCatalogResponse getCatalog() {
-        return getCatalog(null);
+    public OPDSCatalogResponse getCatalog(String userId) {
+        return getCatalog(null, userId);
     }
 
 
-    public OPDSCatalogResponse getCatalog(String path) {
-        UserSettings settings = getSettingsOrThrow();
+    public OPDSCatalogResponse getCatalog(String path, String userId) {
+        UserSettings settings = getSettingsOrThrow(userId);
         String url = buildUrl(settings.getOpdsUrl(), path);
 
         log.debug("Fetching OPDS catalog from: {}", url);
@@ -149,12 +149,12 @@ public class OPDSClientService {
         String feedXml = fetchFeed(url, settings.getOpdsUsername(), settings.getOpdsPassword());
         OPDSFeed feed = parseFeed(feedXml, url);
 
-        OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName());
+        OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName(), userId);
 
         // If this is a navigation-only feed (no books, only subcatalogs), auto-navigate to books
         if (path == null && response.getEntries().isEmpty() && !response.getSubCatalogs().isEmpty()) {
             log.info("Root feed is navigation-only, auto-navigating to find books");
-            return autoNavigateToBooks(settings, response.getSubCatalogs());
+            return autoNavigateToBooks(settings, response.getSubCatalogs(), userId);
         }
 
         return response;
@@ -164,7 +164,7 @@ public class OPDSClientService {
      * Auto-navigates through subcatalogs to find actual books.
      * Prioritizes feeds that likely contain books (alphabetical, recent, etc.)
      */
-    private OPDSCatalogResponse autoNavigateToBooks(UserSettings settings, List<OPDSCatalogResponse.OPDSSubCatalog> subCatalogs) {
+    private OPDSCatalogResponse autoNavigateToBooks(UserSettings settings, List<OPDSCatalogResponse.OPDSSubCatalog> subCatalogs, String userId) {
         // Priority order for finding books
         List<String> priorityPaths = List.of(
             "/opds/books",      // Alphabetical books (most common)
@@ -186,7 +186,7 @@ public class OPDSClientService {
 
                     String feedXml = fetchFeed(subUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
                     OPDSFeed feed = parseFeed(feedXml, subUrl);
-                    OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName());
+                    OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName(), userId);
 
                     if (!response.getEntries().isEmpty()) {
                         log.info("Found {} books in {}", response.getEntries().size(), match.get().getTitle());
@@ -207,7 +207,7 @@ public class OPDSClientService {
 
                     String feedXml = fetchFeed(subUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
                     OPDSFeed feed = parseFeed(feedXml, subUrl);
-                    OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName());
+                    OPDSCatalogResponse response = convertToCatalogResponse(feed, settings.getOpdsServerName(), userId);
 
                     if (!response.getEntries().isEmpty()) {
                         log.info("Found {} books in {}", response.getEntries().size(), subCatalog.getTitle());
@@ -231,8 +231,8 @@ public class OPDSClientService {
     }
 
 
-    public OPDSCatalogResponse search(String query) {
-        UserSettings settings = getSettingsOrThrow();
+    public OPDSCatalogResponse search(String query, String userId) {
+        UserSettings settings = getSettingsOrThrow(userId);
 
         // Try to find search link from the root catalog
         String rootXml = fetchFeed(settings.getOpdsUrl(), settings.getOpdsUsername(), settings.getOpdsPassword());
@@ -252,15 +252,15 @@ public class OPDSClientService {
         String feedXml = fetchFeed(searchUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
         OPDSFeed feed = parseFeed(feedXml, searchUrl);
 
-        return convertToCatalogResponse(feed, settings.getOpdsServerName());
+        return convertToCatalogResponse(feed, settings.getOpdsServerName(), userId);
     }
 
 
-    public OPDSEntryResponse getEntry(String entryId) {
-        UserSettings settings = getSettingsOrThrow();
+    public OPDSEntryResponse getEntry(String entryId, String userId) {
+        UserSettings settings = getSettingsOrThrow(userId);
 
         // First try to find in the main catalog
-        OPDSCatalogResponse catalog = getCatalog();
+        OPDSCatalogResponse catalog = getCatalog(userId);
 
         Optional<OPDSEntryResponse> found = catalog.getEntries().stream()
                 .filter(entry -> entryId.equals(entry.getId()))
@@ -283,7 +283,7 @@ public class OPDSClientService {
                 String resolvedUrl = resolveUrl(settings.getOpdsUrl(), nextPageUrl);
                 String feedXml = fetchFeed(resolvedUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
                 OPDSFeed feed = parseFeed(feedXml, resolvedUrl);
-                OPDSCatalogResponse pageResponse = convertToCatalogResponse(feed, settings.getOpdsServerName());
+                OPDSCatalogResponse pageResponse = convertToCatalogResponse(feed, settings.getOpdsServerName(), userId);
 
                 found = pageResponse.getEntries().stream()
                         .filter(entry -> entryId.equals(entry.getId()))
@@ -307,10 +307,10 @@ public class OPDSClientService {
     }
 
 
-    public String importBook(String entryId) {
-        UserSettings settings = getSettingsOrThrow();
+    public String importBook(String entryId, String userId) {
+        UserSettings settings = getSettingsOrThrow(userId);
 
-        OPDSEntryResponse entry = getEntry(entryId);
+        OPDSEntryResponse entry = getEntry(entryId, userId);
 
         // Find EPUB download link
         OPDSEntryResponse.OPDSLink epubLink = entry.getDownloadLinks().stream()
@@ -346,7 +346,7 @@ public class OPDSClientService {
 
         // Import using LibraryService with OPDS entry ID for tracking
         String filename = entry.getTitle().replaceAll("[^a-zA-Z0-9.-]", "_") + ".epub";
-        var bookResponse = libraryService.importBook(epubData, filename, coverData, entryId);
+        var bookResponse = libraryService.importBook(epubData, filename, coverData, entryId, userId);
 
         return bookResponse.getId();
     }
@@ -370,8 +370,8 @@ public class OPDSClientService {
 
 
     @Transactional
-    public void clearConfiguration() {
-        Optional<UserSettings> settingsOpt = userSettingsRepository.getSettings();
+    public void clearConfiguration(String userId) {
+        Optional<UserSettings> settingsOpt = userSettingsRepository.findByUserId(userId);
         if (settingsOpt.isPresent()) {
             UserSettings settings = settingsOpt.get();
             settings.setOpdsUrl(null);
@@ -391,8 +391,8 @@ public class OPDSClientService {
      * @param coverUrl The cover URL (relative or absolute)
      * @return The cover image bytes
      */
-    public byte[] fetchCover(String coverUrl) {
-        UserSettings settings = getSettingsOrThrow();
+    public byte[] fetchCover(String coverUrl, String userId) {
+        UserSettings settings = getSettingsOrThrow(userId);
         String resolvedUrl = resolveUrl(settings.getOpdsUrl(), coverUrl);
         log.debug("Fetching cover from: {}", resolvedUrl);
         return downloadFile(resolvedUrl, settings.getOpdsUsername(), settings.getOpdsPassword());
@@ -400,8 +400,8 @@ public class OPDSClientService {
 
     // ============ Private Helper Methods ============
 
-    private UserSettings getSettingsOrThrow() {
-        Optional<UserSettings> settingsOpt = userSettingsRepository.getSettings();
+    private UserSettings getSettingsOrThrow(String userId) {
+        Optional<UserSettings> settingsOpt = userSettingsRepository.findByUserId(userId);
         if (settingsOpt.isEmpty() || settingsOpt.get().getOpdsUrl() == null) {
             throw new OPDSNotConfiguredException();
         }
@@ -622,10 +622,10 @@ public class OPDSClientService {
         return links;
     }
 
-    private OPDSCatalogResponse convertToCatalogResponse(OPDSFeed feed, String serverName) {
+    private OPDSCatalogResponse convertToCatalogResponse(OPDSFeed feed, String serverName, String userId) {
         List<OPDSEntryResponse> entries = feed.getEntries().stream()
                 .filter(entry -> !entry.isNavigation())
-                .map(this::convertToEntryResponse)
+                .map(entry -> convertToEntryResponse(entry, userId))
                 .collect(Collectors.toList());
 
         List<OPDSCatalogResponse.OPDSSubCatalog> subCatalogs = feed.getEntries().stream()
@@ -654,7 +654,7 @@ public class OPDSClientService {
                 .build();
     }
 
-    private OPDSEntryResponse convertToEntryResponse(OPDSFeed.OPDSEntry entry) {
+    private OPDSEntryResponse convertToEntryResponse(OPDSFeed.OPDSEntry entry, String userId) {
         List<OPDSEntryResponse.OPDSLink> downloadLinks = entry.getLinks().stream()
                 .filter(link -> link.getRel() != null && link.getRel().startsWith(REL_ACQUISITION))
                 .map(link -> OPDSEntryResponse.OPDSLink.builder()
@@ -678,7 +678,7 @@ public class OPDSClientService {
         // Check if this entry has already been imported to local library
         boolean inLibrary = false;
         String localBookId = null;
-        var existingBook = bookRepository.findByOpdsEntryId(entry.getId());
+        var existingBook = bookRepository.findByOpdsEntryIdAndUserId(entry.getId(), userId);
         if (existingBook.isPresent()) {
             inLibrary = true;
             localBookId = existingBook.get().getId();

@@ -14,7 +14,10 @@ import java.util.List;
  * Entity representing a book in the library.
  */
 @Entity
-@Table(name = "books")
+@Table(name = "books", uniqueConstraints = {
+    @UniqueConstraint(columnNames = {"userId", "fileHash"}),
+    @UniqueConstraint(columnNames = {"userId", "opdsEntryId"})
+})
 @Data
 @Builder
 @NoArgsConstructor
@@ -24,6 +27,9 @@ public class Book {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
+
+    @Column(nullable = false)
+    private String userId;
 
     @Column(nullable = false)
     private String title;
@@ -46,7 +52,7 @@ public class Book {
 
     private String coverUrl;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String fileHash;
 
     @Column(nullable = false)
@@ -56,7 +62,6 @@ public class Book {
      * OPDS entry ID if this book was imported from OPDS.
      * Used to track which books have already been imported.
      */
-    @Column(unique = true)
     private String opdsEntryId;
 
     @Column(nullable = false)

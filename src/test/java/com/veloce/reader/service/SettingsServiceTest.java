@@ -26,6 +26,8 @@ import static org.mockito.Mockito.*;
 @DisplayName("SettingsService Tests")
 class SettingsServiceTest {
 
+    private static final String TEST_USER = "test-user";
+
     @Mock
     private UserSettingsRepository userSettingsRepository;
 
@@ -42,6 +44,7 @@ class SettingsServiceTest {
     private UserSettings createDefaultSettings() {
         return UserSettings.builder()
                 .id(1L)
+                .userId(TEST_USER)
                 .delayLongWord(100)
                 .delayVeryLongWord(100)
                 .delayComma(100)
@@ -62,10 +65,10 @@ class SettingsServiceTest {
         @DisplayName("given existing settings when getRSVPSettings then returns all fields correctly")
         void givenExistingSettings_whenGetRSVPSettings_thenReturnsAllFieldsCorrectly() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
 
             // When
-            RSVPSettingsResponse response = settingsService.getRSVPSettings();
+            RSVPSettingsResponse response = settingsService.getRSVPSettings(TEST_USER);
 
             // Then
             assertThat(response).isNotNull();
@@ -78,17 +81,17 @@ class SettingsServiceTest {
             assertThat(response.getFadeAnimationEnabled()).isTrue();
             assertThat(response.getFadeDurationMs()).isEqualTo(30);
             assertThat(response.getDefaultWpm()).isEqualTo(300);
-            verify(userSettingsRepository).getOrCreateSettings();
+            verify(userSettingsRepository).getOrCreateSettings(TEST_USER);
         }
 
         @Test
         @DisplayName("given existing settings when getRSVPSettings then returns base delays")
         void givenExistingSettings_whenGetRSVPSettings_thenReturnsBaseDelays() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
 
             // When
-            RSVPSettingsResponse response = settingsService.getRSVPSettings();
+            RSVPSettingsResponse response = settingsService.getRSVPSettings(TEST_USER);
 
             // Then
             assertThat(response.getBaseDelays()).isNotNull();
@@ -106,6 +109,7 @@ class SettingsServiceTest {
             // Given
             UserSettings customSettings = UserSettings.builder()
                     .id(1L)
+                    .userId(TEST_USER)
                     .delayLongWord(150)
                     .delayVeryLongWord(200)
                     .delayComma(50)
@@ -116,10 +120,10 @@ class SettingsServiceTest {
                     .fadeDurationMs(50)
                     .defaultWpm(450)
                     .build();
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(customSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(customSettings);
 
             // When
-            RSVPSettingsResponse response = settingsService.getRSVPSettings();
+            RSVPSettingsResponse response = settingsService.getRSVPSettings(TEST_USER);
 
             // Then
             assertThat(response.getDelayLongWord()).isEqualTo(150);
@@ -142,7 +146,7 @@ class SettingsServiceTest {
         @DisplayName("given full update request when updateRSVPSettings then updates all fields")
         void givenFullUpdateRequest_whenUpdateRSVPSettings_thenUpdatesAllFields() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             RSVPSettingsRequest request = RSVPSettingsRequest.builder()
@@ -158,7 +162,7 @@ class SettingsServiceTest {
                     .build();
 
             // When
-            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request);
+            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request, TEST_USER);
 
             // Then
             assertThat(response.getDelayLongWord()).isEqualTo(150);
@@ -178,7 +182,7 @@ class SettingsServiceTest {
         @DisplayName("given partial update request when updateRSVPSettings then updates only provided fields")
         void givenPartialUpdateRequest_whenUpdateRSVPSettings_thenUpdatesOnlyProvidedFields() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             RSVPSettingsRequest request = RSVPSettingsRequest.builder()
@@ -187,7 +191,7 @@ class SettingsServiceTest {
                     .build();
 
             // When
-            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request);
+            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request, TEST_USER);
 
             // Then
             assertThat(response.getDelayComma()).isEqualTo(200);
@@ -206,13 +210,13 @@ class SettingsServiceTest {
         @DisplayName("given empty request when updateRSVPSettings then no changes are made")
         void givenEmptyRequest_whenUpdateRSVPSettings_thenNoChangesAreMade() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             RSVPSettingsRequest request = RSVPSettingsRequest.builder().build();
 
             // When
-            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request);
+            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request, TEST_USER);
 
             // Then - all values should remain at defaults
             assertThat(response.getDelayLongWord()).isEqualTo(100);
@@ -230,7 +234,7 @@ class SettingsServiceTest {
         @DisplayName("given zero delay values when updateRSVPSettings then disables those delays")
         void givenZeroDelayValues_whenUpdateRSVPSettings_thenDisablesThoseDelays() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             RSVPSettingsRequest request = RSVPSettingsRequest.builder()
@@ -239,7 +243,7 @@ class SettingsServiceTest {
                     .build();
 
             // When
-            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request);
+            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request, TEST_USER);
 
             // Then
             assertThat(response.getDelayComma()).isEqualTo(0);
@@ -250,7 +254,7 @@ class SettingsServiceTest {
         @DisplayName("given maximum delay values when updateRSVPSettings then accepts them")
         void givenMaximumDelayValues_whenUpdateRSVPSettings_thenAcceptsThem() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             RSVPSettingsRequest request = RSVPSettingsRequest.builder()
@@ -263,7 +267,7 @@ class SettingsServiceTest {
                     .build();
 
             // When
-            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request);
+            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request, TEST_USER);
 
             // Then
             assertThat(response.getDelayLongWord()).isEqualTo(300);
@@ -278,7 +282,7 @@ class SettingsServiceTest {
         @DisplayName("given update request when updateRSVPSettings then saves to repository")
         void givenUpdateRequest_whenUpdateRSVPSettings_thenSavesToRepository() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             RSVPSettingsRequest request = RSVPSettingsRequest.builder()
@@ -286,7 +290,7 @@ class SettingsServiceTest {
                     .build();
 
             // When
-            settingsService.updateRSVPSettings(request);
+            settingsService.updateRSVPSettings(request, TEST_USER);
 
             // Then
             ArgumentCaptor<UserSettings> captor = ArgumentCaptor.forClass(UserSettings.class);
@@ -298,7 +302,7 @@ class SettingsServiceTest {
         @DisplayName("given update request when updateRSVPSettings then returns base delays")
         void givenUpdateRequest_whenUpdateRSVPSettings_thenReturnsBaseDelays() {
             // Given
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(defaultSettings);
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(defaultSettings);
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             RSVPSettingsRequest request = RSVPSettingsRequest.builder()
@@ -306,7 +310,7 @@ class SettingsServiceTest {
                     .build();
 
             // When
-            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request);
+            RSVPSettingsResponse response = settingsService.updateRSVPSettings(request, TEST_USER);
 
             // Then
             assertThat(response.getBaseDelays()).isNotNull();

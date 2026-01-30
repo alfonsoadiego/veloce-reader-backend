@@ -4,6 +4,7 @@ import com.veloce.reader.domain.entity.Book;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -43,4 +44,20 @@ public interface BookRepository extends JpaRepository<Book, String> {
      * @return true if a book imported from this OPDS entry exists
      */
     boolean existsByOpdsEntryId(String opdsEntryId);
+
+    // ============ User-scoped methods ============
+
+    List<Book> findByUserId(String userId);
+
+    Optional<Book> findByIdAndUserId(String id, String userId);
+
+    Optional<Book> findByFileHashAndUserId(String fileHash, String userId);
+
+    boolean existsByFileHashAndUserId(String fileHash, String userId);
+
+    boolean existsByIdAndUserId(String id, String userId);
+
+    Optional<Book> findByOpdsEntryIdAndUserId(String opdsEntryId, String userId);
+
+    boolean existsByOpdsEntryIdAndUserId(String opdsEntryId, String userId);
 }

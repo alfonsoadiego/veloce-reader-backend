@@ -45,11 +45,16 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class LibraryServiceTest {
 
+    private static final String TEST_USER = "test-user";
+
     @Mock
     private BookRepository bookRepository;
 
     @Mock
     private EpubParserService epubParserService;
+
+    @Mock
+    private EpubValidationService epubValidationService;
 
     @Mock
     private StorageService storageService;
@@ -106,6 +111,7 @@ class LibraryServiceTest {
                 .fileHash("sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890")
                 .totalWords(4)
                 .coverUrl("/api/books/book-uuid-123/cover")
+                .userId(TEST_USER)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();
@@ -123,14 +129,14 @@ class LibraryServiceTest {
         @DisplayName("given empty library when getAllBooks then returns empty list")
         void givenEmptyLibrary_whenGetAllBooks_thenReturnsEmptyList() {
             // Given
-            when(bookRepository.findAll()).thenReturn(Collections.emptyList());
+            when(bookRepository.findByUserId(TEST_USER)).thenReturn(Collections.emptyList());
 
             // When
-            List<BookResponse> result = libraryService.getAllBooks();
+            List<BookResponse> result = libraryService.getAllBooks(TEST_USER);
 
             // Then
             assertThat(result).isEmpty();
-            verify(bookRepository).findAll();
+            verify(bookRepository).findByUserId(TEST_USER);
         }
 
         @Test
@@ -139,10 +145,10 @@ class LibraryServiceTest {
             // Given
             Book book1 = createTestBook("book-1", "First Book");
             Book book2 = createTestBook("book-2", "Second Book");
-            when(bookRepository.findAll()).thenReturn(List.of(book1, book2));
+            when(bookRepository.findByUserId(TEST_USER)).thenReturn(List.of(book1, book2));
 
             // When
-            List<BookResponse> result = libraryService.getAllBooks();
+            List<BookResponse> result = libraryService.getAllBooks(TEST_USER);
 
             // Then
             assertThat(result).hasSize(2);
@@ -154,10 +160,10 @@ class LibraryServiceTest {
         @DisplayName("given book with all fields when getAllBooks then maps all fields correctly")
         void givenBookWithAllFields_whenGetAllBooks_thenMapsAllFieldsCorrectly() {
             // Given
-            when(bookRepository.findAll()).thenReturn(List.of(testBook));
+            when(bookRepository.findByUserId(TEST_USER)).thenReturn(List.of(testBook));
 
             // When
-            List<BookResponse> result = libraryService.getAllBooks();
+            List<BookResponse> result = libraryService.getAllBooks(TEST_USER);
 
             // Then
             assertThat(result).hasSize(1);
@@ -180,10 +186,10 @@ class LibraryServiceTest {
         @DisplayName("given library with one book when getAllBooks then returns single book")
         void givenLibraryWithOneBook_whenGetAllBooks_thenReturnsSingleBook() {
             // Given
-            when(bookRepository.findAll()).thenReturn(List.of(testBook));
+            when(bookRepository.findByUserId(TEST_USER)).thenReturn(List.of(testBook));
 
             // When
-            List<BookResponse> result = libraryService.getAllBooks();
+            List<BookResponse> result = libraryService.getAllBooks(TEST_USER);
 
             // Then
             assertThat(result).hasSize(1);
@@ -203,10 +209,10 @@ class LibraryServiceTest {
         @DisplayName("given existing book when getBook then returns book")
         void givenExistingBook_whenGetBook_thenReturnsBook() {
             // Given
-            when(bookRepository.findById("book-uuid-123")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(Optional.of(testBook));
 
             // When
-            BookResponse result = libraryService.getBook("book-uuid-123");
+            BookResponse result = libraryService.getBook("book-uuid-123", TEST_USER);
 
             // Then
             assertThat(result).isNotNull();
@@ -218,10 +224,10 @@ class LibraryServiceTest {
         @DisplayName("given non-existent book when getBook then throws BookNotFoundException")
         void givenNonExistentBook_whenGetBook_thenThrowsBookNotFoundException() {
             // Given
-            when(bookRepository.findById("non-existent-id")).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId("non-existent-id", TEST_USER)).thenReturn(Optional.empty());
 
             // When & Then
-            assertThatThrownBy(() -> libraryService.getBook("non-existent-id"))
+            assertThatThrownBy(() -> libraryService.getBook("non-existent-id", TEST_USER))
                     .isInstanceOf(BookNotFoundException.class)
                     .hasMessageContaining("non-existent-id");
         }
@@ -230,10 +236,10 @@ class LibraryServiceTest {
         @DisplayName("given existing book with all fields when getBook then maps all fields correctly")
         void givenExistingBookWithAllFields_whenGetBook_thenMapsAllFieldsCorrectly() {
             // Given
-            when(bookRepository.findById("book-uuid-123")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(Optional.of(testBook));
 
             // When
-            BookResponse result = libraryService.getBook("book-uuid-123");
+            BookResponse result = libraryService.getBook("book-uuid-123", TEST_USER);
 
             // Then
             assertThat(result.getId()).isEqualTo(testBook.getId());
@@ -250,13 +256,13 @@ class LibraryServiceTest {
         @DisplayName("given specific book ID when getBook then calls repository with correct ID")
         void givenSpecificBookId_whenGetBook_thenCallsRepositoryWithCorrectId() {
             // Given
-            when(bookRepository.findById("specific-book-id")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("specific-book-id", TEST_USER)).thenReturn(Optional.of(testBook));
 
             // When
-            libraryService.getBook("specific-book-id");
+            libraryService.getBook("specific-book-id", TEST_USER);
 
             // Then
-            verify(bookRepository).findById("specific-book-id");
+            verify(bookRepository).findByIdAndUserId("specific-book-id", TEST_USER);
         }
     }
 
@@ -274,7 +280,7 @@ class LibraryServiceTest {
             // Given
             MockMultipartFile file = createMockEpubFile();
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
-            when(bookRepository.existsByFileHash(anyString())).thenReturn(false);
+            when(bookRepository.existsByFileHashAndUserId(anyString(), eq(TEST_USER))).thenReturn(false);
             when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> {
                 Book book = invocation.getArgument(0);
                 book.setId("new-book-id");
@@ -284,7 +290,7 @@ class LibraryServiceTest {
             });
 
             // When
-            BookResponse result = libraryService.uploadBook(file);
+            BookResponse result = libraryService.uploadBook(file, TEST_USER);
 
             // Then
             assertThat(result).isNotNull();
@@ -299,10 +305,10 @@ class LibraryServiceTest {
             // Given
             MockMultipartFile file = createMockEpubFile();
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
-            when(bookRepository.existsByFileHash(testParsedEpub.fileHash())).thenReturn(true);
+            when(bookRepository.existsByFileHashAndUserId(testParsedEpub.fileHash(), TEST_USER)).thenReturn(true);
 
             // When & Then
-            assertThatThrownBy(() -> libraryService.uploadBook(file))
+            assertThatThrownBy(() -> libraryService.uploadBook(file, TEST_USER))
                     .isInstanceOf(BookDuplicateException.class)
                     .hasMessageContaining(testParsedEpub.fileHash());
         }
@@ -313,7 +319,7 @@ class LibraryServiceTest {
             // Given
             MockMultipartFile file = createMockEpubFile();
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
-            when(bookRepository.existsByFileHash(anyString())).thenReturn(false);
+            when(bookRepository.existsByFileHashAndUserId(anyString(), eq(TEST_USER))).thenReturn(false);
             when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> {
                 Book book = invocation.getArgument(0);
                 book.setId("new-book-id");
@@ -321,7 +327,7 @@ class LibraryServiceTest {
             });
 
             // When
-            libraryService.uploadBook(file);
+            libraryService.uploadBook(file, TEST_USER);
 
             // Then
             verify(epubParserService).parse(any(InputStream.class), anyString());
@@ -333,7 +339,7 @@ class LibraryServiceTest {
             // Given
             MockMultipartFile file = createMockEpubFile();
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
-            when(bookRepository.existsByFileHash(anyString())).thenReturn(false);
+            when(bookRepository.existsByFileHashAndUserId(anyString(), eq(TEST_USER))).thenReturn(false);
             when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> {
                 Book book = invocation.getArgument(0);
                 book.setId("new-book-id");
@@ -341,7 +347,7 @@ class LibraryServiceTest {
             });
 
             // When
-            libraryService.uploadBook(file);
+            libraryService.uploadBook(file, TEST_USER);
 
             // Then
             ArgumentCaptor<Book> bookCaptor = ArgumentCaptor.forClass(Book.class);
@@ -356,6 +362,7 @@ class LibraryServiceTest {
             assertThat(savedBook.getIsbn()).isEqualTo(testMetadata.isbn());
             assertThat(savedBook.getFileHash()).isEqualTo(testParsedEpub.fileHash());
             assertThat(savedBook.getTotalWords()).isEqualTo(testParsedEpub.totalWords());
+            assertThat(savedBook.getUserId()).isEqualTo(TEST_USER);
         }
 
         @Test
@@ -364,7 +371,7 @@ class LibraryServiceTest {
             // Given
             MockMultipartFile file = createMockEpubFile();
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
-            when(bookRepository.existsByFileHash(anyString())).thenReturn(false);
+            when(bookRepository.existsByFileHashAndUserId(anyString(), eq(TEST_USER))).thenReturn(false);
             when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> {
                 Book book = invocation.getArgument(0);
                 book.setId("new-book-id");
@@ -372,7 +379,7 @@ class LibraryServiceTest {
             });
 
             // When
-            libraryService.uploadBook(file);
+            libraryService.uploadBook(file, TEST_USER);
 
             // Then
             verify(storageService).storeBook(eq("new-book-id"), any(InputStream.class));
@@ -384,7 +391,7 @@ class LibraryServiceTest {
             // Given
             MockMultipartFile file = createMockEpubFile();
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
-            when(bookRepository.existsByFileHash(anyString())).thenReturn(false);
+            when(bookRepository.existsByFileHashAndUserId(anyString(), eq(TEST_USER))).thenReturn(false);
             when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> {
                 Book book = invocation.getArgument(0);
                 if (book.getId() == null) {
@@ -394,7 +401,7 @@ class LibraryServiceTest {
             });
 
             // When
-            BookResponse result = libraryService.uploadBook(file);
+            BookResponse result = libraryService.uploadBook(file, TEST_USER);
 
             // Then
             assertThat(result.getCoverUrl()).isEqualTo("/api/books/new-book-id/cover");
@@ -408,7 +415,7 @@ class LibraryServiceTest {
             when(file.getInputStream()).thenThrow(new IOException("File read error"));
 
             // When & Then
-            assertThatThrownBy(() -> libraryService.uploadBook(file))
+            assertThatThrownBy(() -> libraryService.uploadBook(file, TEST_USER))
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("Error uploading book");
         }
@@ -436,7 +443,7 @@ class LibraryServiceTest {
             );
 
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(parsedEpubNoAuthors);
-            when(bookRepository.existsByFileHash(anyString())).thenReturn(false);
+            when(bookRepository.existsByFileHashAndUserId(anyString(), eq(TEST_USER))).thenReturn(false);
             when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> {
                 Book book = invocation.getArgument(0);
                 book.setId("new-book-id");
@@ -444,7 +451,7 @@ class LibraryServiceTest {
             });
 
             // When
-            BookResponse result = libraryService.uploadBook(file);
+            BookResponse result = libraryService.uploadBook(file, TEST_USER);
 
             // Then
             assertThat(result.getAuthors()).isEmpty();
@@ -463,10 +470,10 @@ class LibraryServiceTest {
         @DisplayName("given existing book when deleteBook then deletes book")
         void givenExistingBook_whenDeleteBook_thenDeletesBook() {
             // Given
-            when(bookRepository.existsById("book-uuid-123")).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(true);
 
             // When
-            libraryService.deleteBook("book-uuid-123");
+            libraryService.deleteBook("book-uuid-123", TEST_USER);
 
             // Then
             verify(storageService).deleteBook("book-uuid-123");
@@ -477,10 +484,10 @@ class LibraryServiceTest {
         @DisplayName("given non-existent book when deleteBook then throws BookNotFoundException")
         void givenNonExistentBook_whenDeleteBook_thenThrowsBookNotFoundException() {
             // Given
-            when(bookRepository.existsById("non-existent-id")).thenReturn(false);
+            when(bookRepository.existsByIdAndUserId("non-existent-id", TEST_USER)).thenReturn(false);
 
             // When & Then
-            assertThatThrownBy(() -> libraryService.deleteBook("non-existent-id"))
+            assertThatThrownBy(() -> libraryService.deleteBook("non-existent-id", TEST_USER))
                     .isInstanceOf(BookNotFoundException.class)
                     .hasMessageContaining("non-existent-id");
         }
@@ -489,10 +496,10 @@ class LibraryServiceTest {
         @DisplayName("given existing book when deleteBook then deletes from storage before repository")
         void givenExistingBook_whenDeleteBook_thenDeletesFromStorageBeforeRepository() {
             // Given
-            when(bookRepository.existsById("book-uuid-123")).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(true);
 
             // When
-            libraryService.deleteBook("book-uuid-123");
+            libraryService.deleteBook("book-uuid-123", TEST_USER);
 
             // Then
             var inOrder = inOrder(storageService, bookRepository);
@@ -504,11 +511,11 @@ class LibraryServiceTest {
         @DisplayName("given non-existent book when deleteBook then does not call storage delete")
         void givenNonExistentBook_whenDeleteBook_thenDoesNotCallStorageDelete() {
             // Given
-            when(bookRepository.existsById("non-existent-id")).thenReturn(false);
+            when(bookRepository.existsByIdAndUserId("non-existent-id", TEST_USER)).thenReturn(false);
 
             // When & Then
             assertThrows(BookNotFoundException.class,
-                    () -> libraryService.deleteBook("non-existent-id"));
+                    () -> libraryService.deleteBook("non-existent-id", TEST_USER));
 
             verify(storageService, never()).deleteBook(anyString());
         }
@@ -517,13 +524,13 @@ class LibraryServiceTest {
         @DisplayName("given book ID when deleteBook then verifies book existence before deletion")
         void givenBookId_whenDeleteBook_thenVerifiesBookExistenceBeforeDeletion() {
             // Given
-            when(bookRepository.existsById("book-uuid-123")).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(true);
 
             // When
-            libraryService.deleteBook("book-uuid-123");
+            libraryService.deleteBook("book-uuid-123", TEST_USER);
 
             // Then
-            verify(bookRepository).existsById("book-uuid-123");
+            verify(bookRepository).existsByIdAndUserId("book-uuid-123", TEST_USER);
         }
     }
 
@@ -542,13 +549,13 @@ class LibraryServiceTest {
             BookContentResponse mockContent = createMockBookContentResponse();
             InputStream mockStream = new ByteArrayInputStream(new byte[0]);
 
-            when(bookRepository.findById("book-uuid-123")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(Optional.of(testBook));
             when(storageService.loadBook("book-uuid-123")).thenReturn(mockStream);
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
             when(textProcessorService.tokenize(testParsedEpub)).thenReturn(mockContent);
 
             // When
-            BookContentResponse result = libraryService.getBookContent("book-uuid-123");
+            BookContentResponse result = libraryService.getBookContent("book-uuid-123", TEST_USER);
 
             // Then
             assertThat(result).isNotNull();
@@ -559,10 +566,10 @@ class LibraryServiceTest {
         @DisplayName("given non-existent book when getBookContent then throws BookNotFoundException")
         void givenNonExistentBook_whenGetBookContent_thenThrowsBookNotFoundException() {
             // Given
-            when(bookRepository.findById("non-existent-id")).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId("non-existent-id", TEST_USER)).thenReturn(Optional.empty());
 
             // When & Then
-            assertThatThrownBy(() -> libraryService.getBookContent("non-existent-id"))
+            assertThatThrownBy(() -> libraryService.getBookContent("non-existent-id", TEST_USER))
                     .isInstanceOf(BookNotFoundException.class)
                     .hasMessageContaining("non-existent-id");
         }
@@ -574,13 +581,13 @@ class LibraryServiceTest {
             BookContentResponse mockContent = createMockBookContentResponse();
             InputStream mockStream = new ByteArrayInputStream(new byte[0]);
 
-            when(bookRepository.findById("book-uuid-123")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(Optional.of(testBook));
             when(storageService.loadBook("book-uuid-123")).thenReturn(mockStream);
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
             when(textProcessorService.tokenize(testParsedEpub)).thenReturn(mockContent);
 
             // When
-            libraryService.getBookContent("book-uuid-123");
+            libraryService.getBookContent("book-uuid-123", TEST_USER);
 
             // Then
             verify(storageService).loadBook("book-uuid-123");
@@ -593,13 +600,13 @@ class LibraryServiceTest {
             BookContentResponse mockContent = createMockBookContentResponse();
             InputStream mockStream = new ByteArrayInputStream(new byte[0]);
 
-            when(bookRepository.findById("book-uuid-123")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(Optional.of(testBook));
             when(storageService.loadBook("book-uuid-123")).thenReturn(mockStream);
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
             when(textProcessorService.tokenize(testParsedEpub)).thenReturn(mockContent);
 
             // When
-            libraryService.getBookContent("book-uuid-123");
+            libraryService.getBookContent("book-uuid-123", TEST_USER);
 
             // Then
             verify(epubParserService).parse(any(InputStream.class), anyString());
@@ -612,13 +619,13 @@ class LibraryServiceTest {
             BookContentResponse mockContent = createMockBookContentResponse();
             InputStream mockStream = new ByteArrayInputStream(new byte[0]);
 
-            when(bookRepository.findById("book-uuid-123")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(Optional.of(testBook));
             when(storageService.loadBook("book-uuid-123")).thenReturn(mockStream);
             when(epubParserService.parse(any(InputStream.class), anyString())).thenReturn(testParsedEpub);
             when(textProcessorService.tokenize(testParsedEpub)).thenReturn(mockContent);
 
             // When
-            libraryService.getBookContent("book-uuid-123");
+            libraryService.getBookContent("book-uuid-123", TEST_USER);
 
             // Then
             verify(textProcessorService).tokenize(testParsedEpub);
@@ -628,12 +635,12 @@ class LibraryServiceTest {
         @DisplayName("given storage failure when getBookContent then throws RuntimeException")
         void givenStorageFailure_whenGetBookContent_thenThrowsRuntimeException() {
             // Given
-            when(bookRepository.findById("book-uuid-123")).thenReturn(Optional.of(testBook));
+            when(bookRepository.findByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(Optional.of(testBook));
             when(storageService.loadBook("book-uuid-123"))
                     .thenThrow(new RuntimeException("Could not load book"));
 
             // When & Then
-            assertThatThrownBy(() -> libraryService.getBookContent("book-uuid-123"))
+            assertThatThrownBy(() -> libraryService.getBookContent("book-uuid-123", TEST_USER))
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("Could not load book");
         }
@@ -652,11 +659,11 @@ class LibraryServiceTest {
         void givenExistingBook_whenGetBookCover_thenReturnsCoverBytes() {
             // Given
             byte[] coverBytes = "fake image data".getBytes();
-            when(bookRepository.existsById("book-uuid-123")).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(true);
             when(storageService.loadCover("book-uuid-123")).thenReturn(coverBytes);
 
             // When
-            byte[] result = libraryService.getBookCover("book-uuid-123");
+            byte[] result = libraryService.getBookCover("book-uuid-123", TEST_USER);
 
             // Then
             assertThat(result).isEqualTo(coverBytes);
@@ -666,10 +673,10 @@ class LibraryServiceTest {
         @DisplayName("given non-existent book when getBookCover then throws BookNotFoundException")
         void givenNonExistentBook_whenGetBookCover_thenThrowsBookNotFoundException() {
             // Given
-            when(bookRepository.existsById("non-existent-id")).thenReturn(false);
+            when(bookRepository.existsByIdAndUserId("non-existent-id", TEST_USER)).thenReturn(false);
 
             // When & Then
-            assertThatThrownBy(() -> libraryService.getBookCover("non-existent-id"))
+            assertThatThrownBy(() -> libraryService.getBookCover("non-existent-id", TEST_USER))
                     .isInstanceOf(BookNotFoundException.class)
                     .hasMessageContaining("non-existent-id");
         }
@@ -678,11 +685,11 @@ class LibraryServiceTest {
         @DisplayName("given existing book when getBookCover then loads cover from storage service")
         void givenExistingBook_whenGetBookCover_thenLoadsCoverFromStorageService() {
             // Given
-            when(bookRepository.existsById("book-uuid-123")).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId("book-uuid-123", TEST_USER)).thenReturn(true);
             when(storageService.loadCover("book-uuid-123")).thenReturn(new byte[0]);
 
             // When
-            libraryService.getBookCover("book-uuid-123");
+            libraryService.getBookCover("book-uuid-123", TEST_USER);
 
             // Then
             verify(storageService).loadCover("book-uuid-123");
@@ -692,11 +699,11 @@ class LibraryServiceTest {
         @DisplayName("given non-existent book when getBookCover then does not call storage")
         void givenNonExistentBook_whenGetBookCover_thenDoesNotCallStorage() {
             // Given
-            when(bookRepository.existsById("non-existent-id")).thenReturn(false);
+            when(bookRepository.existsByIdAndUserId("non-existent-id", TEST_USER)).thenReturn(false);
 
             // When & Then
             assertThrows(BookNotFoundException.class,
-                    () -> libraryService.getBookCover("non-existent-id"));
+                    () -> libraryService.getBookCover("non-existent-id", TEST_USER));
 
             verify(storageService, never()).loadCover(anyString());
         }
@@ -725,14 +732,15 @@ class LibraryServiceTest {
                     .fileHash("sha256:minimal")
                     .totalWords(100)
                     .coverUrl(null)
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
 
-            when(bookRepository.findById("book-nulls")).thenReturn(Optional.of(bookWithNulls));
+            when(bookRepository.findByIdAndUserId("book-nulls", TEST_USER)).thenReturn(Optional.of(bookWithNulls));
 
             // When
-            BookResponse result = libraryService.getBook("book-nulls");
+            BookResponse result = libraryService.getBook("book-nulls", TEST_USER);
 
             // Then
             assertThat(result.getPublisher()).isNull();
@@ -749,10 +757,10 @@ class LibraryServiceTest {
             for (int i = 0; i < 1000; i++) {
                 manyBooks.add(createTestBook("book-" + i, "Book " + i));
             }
-            when(bookRepository.findAll()).thenReturn(manyBooks);
+            when(bookRepository.findByUserId(TEST_USER)).thenReturn(manyBooks);
 
             // When
-            List<BookResponse> result = libraryService.getAllBooks();
+            List<BookResponse> result = libraryService.getAllBooks(TEST_USER);
 
             // Then
             assertThat(result).hasSize(1000);
@@ -769,14 +777,15 @@ class LibraryServiceTest {
                     .language("en")
                     .fileHash("sha256:multi")
                     .totalWords(500)
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
 
-            when(bookRepository.findById("multi-author")).thenReturn(Optional.of(multiAuthorBook));
+            when(bookRepository.findByIdAndUserId("multi-author", TEST_USER)).thenReturn(Optional.of(multiAuthorBook));
 
             // When
-            BookResponse result = libraryService.getBook("multi-author");
+            BookResponse result = libraryService.getBook("multi-author", TEST_USER);
 
             // Then
             assertThat(result.getAuthors()).hasSize(4);
@@ -796,14 +805,15 @@ class LibraryServiceTest {
                     .description(longDescription)
                     .fileHash("sha256:longdesc")
                     .totalWords(100)
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
 
-            when(bookRepository.findById("long-desc")).thenReturn(Optional.of(bookWithLongDesc));
+            when(bookRepository.findByIdAndUserId("long-desc", TEST_USER)).thenReturn(Optional.of(bookWithLongDesc));
 
             // When
-            BookResponse result = libraryService.getBook("long-desc");
+            BookResponse result = libraryService.getBook("long-desc", TEST_USER);
 
             // Then
             assertThat(result.getDescription()).hasSize(10000);
@@ -820,14 +830,15 @@ class LibraryServiceTest {
                     .language("en")
                     .fileHash("sha256:special")
                     .totalWords(100)
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
 
-            when(bookRepository.findById("special-char")).thenReturn(Optional.of(specialCharBook));
+            when(bookRepository.findByIdAndUserId("special-char", TEST_USER)).thenReturn(Optional.of(specialCharBook));
 
             // When
-            BookResponse result = libraryService.getBook("special-char");
+            BookResponse result = libraryService.getBook("special-char", TEST_USER);
 
             // Then
             assertThat(result.getTitle()).isEqualTo("Book: A Tale of \"Quotes\" & <Special> Characters!");
@@ -846,6 +857,7 @@ class LibraryServiceTest {
                 .language("en")
                 .fileHash("sha256:" + id)
                 .totalWords(100)
+                .userId(TEST_USER)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();

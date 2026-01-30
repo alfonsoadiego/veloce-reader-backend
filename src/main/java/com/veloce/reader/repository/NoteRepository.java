@@ -35,4 +35,12 @@ public interface NoteRepository extends JpaRepository<Note, String> {
      * @param bookId The book ID
      */
     void deleteByBookId(String bookId);
+
+    // ============ User-scoped methods ============
+
+    List<Note> findByBookIdAndUserIdOrderByCreatedAtDesc(String bookId, String userId);
+
+    List<Note> findByBookIdAndChapterIdAndUserIdOrderByCreatedAtDesc(String bookId, String chapterId, String userId);
+
+    void deleteByBookIdAndUserId(String bookId, String userId);
 }

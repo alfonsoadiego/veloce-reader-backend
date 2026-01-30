@@ -39,6 +39,8 @@ import static org.mockito.Mockito.*;
 @DisplayName("ReadingProgressService Tests")
 class ReadingProgressServiceTest {
 
+    private static final String TEST_USER = "test-user";
+
     @Mock
     private ReadingProgressRepository progressRepository;
 
@@ -69,6 +71,7 @@ class ReadingProgressServiceTest {
                 .language("en")
                 .fileHash("sha256:abc123")
                 .totalWords(TOTAL_WORDS)
+                .userId(TEST_USER)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();
@@ -76,6 +79,7 @@ class ReadingProgressServiceTest {
         testProgress = ReadingProgress.builder()
                 .id("progress-123")
                 .bookId(BOOK_ID)
+                .userId(TEST_USER)
                 .position(1000)
                 .chapterId(CHAPTER_ID)
                 .percentage(10.0)
@@ -101,11 +105,11 @@ class ReadingProgressServiceTest {
         @DisplayName("given existing progress when getProgress then returns progress response")
         void givenExistingProgress_whenGetProgress_thenReturnsProgressResponse() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(true);
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.of(testProgress));
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(true);
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testProgress));
 
             // When
-            ReadingProgressResponse response = progressService.getProgress(BOOK_ID);
+            ReadingProgressResponse response = progressService.getProgress(BOOK_ID, TEST_USER);
 
             // Then
             assertThat(response).isNotNull();
@@ -115,18 +119,18 @@ class ReadingProgressServiceTest {
             assertThat(response.getPercentage()).isEqualTo(10.0);
             assertThat(response.getWpm()).isEqualTo(DEFAULT_WPM);
             assertThat(response.getEstimatedMinutesRemaining()).isEqualTo(30);
-            verify(progressRepository).findByBookId(BOOK_ID);
+            verify(progressRepository).findByBookIdAndUserId(BOOK_ID, TEST_USER);
         }
 
         @Test
         @DisplayName("given no existing progress when getProgress then returns default zero progress")
         void givenNoExistingProgress_whenGetProgress_thenReturnsDefaultZeroProgress() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(true);
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(true);
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
 
             // When
-            ReadingProgressResponse response = progressService.getProgress(BOOK_ID);
+            ReadingProgressResponse response = progressService.getProgress(BOOK_ID, TEST_USER);
 
             // Then
             assertThat(response).isNotNull();
@@ -134,20 +138,20 @@ class ReadingProgressServiceTest {
             assertThat(response.getPosition()).isZero();
             assertThat(response.getPercentage()).isZero();
             assertThat(response.getWpm()).isEqualTo(300); // Default WPM
-            verify(progressRepository).findByBookId(BOOK_ID);
+            verify(progressRepository).findByBookIdAndUserId(BOOK_ID, TEST_USER);
         }
 
         @Test
         @DisplayName("given non-existent book when getProgress then throws BookNotFoundException")
         void givenNonExistentBook_whenGetProgress_thenThrowsBookNotFoundException() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(false);
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(false);
 
             // When/Then
-            assertThatThrownBy(() -> progressService.getProgress(BOOK_ID))
+            assertThatThrownBy(() -> progressService.getProgress(BOOK_ID, TEST_USER))
                     .isInstanceOf(BookNotFoundException.class)
                     .hasMessageContaining(BOOK_ID);
-            verify(progressRepository, never()).findByBookId(anyString());
+            verify(progressRepository, never()).findByBookIdAndUserId(anyString(), anyString());
         }
 
         @Test
@@ -158,6 +162,7 @@ class ReadingProgressServiceTest {
             ReadingProgress detailedProgress = ReadingProgress.builder()
                     .id("progress-456")
                     .bookId("book-456")
+                    .userId(TEST_USER)
                     .position(5000)
                     .chapterId("chapter-5")
                     .percentage(50.0)
@@ -165,11 +170,11 @@ class ReadingProgressServiceTest {
                     .estimatedMinutesRemaining(15)
                     .lastReadAt(lastReadAt)
                     .build();
-            when(bookRepository.existsById("book-456")).thenReturn(true);
-            when(progressRepository.findByBookId("book-456")).thenReturn(Optional.of(detailedProgress));
+            when(bookRepository.existsByIdAndUserId("book-456", TEST_USER)).thenReturn(true);
+            when(progressRepository.findByBookIdAndUserId("book-456", TEST_USER)).thenReturn(Optional.of(detailedProgress));
 
             // When
-            ReadingProgressResponse response = progressService.getProgress("book-456");
+            ReadingProgressResponse response = progressService.getProgress("book-456", TEST_USER);
 
             // Then
             assertThat(response.getBookId()).isEqualTo("book-456");
@@ -190,6 +195,7 @@ class ReadingProgressServiceTest {
 
             ReadingProgress progress1 = ReadingProgress.builder()
                     .bookId(bookId1)
+                    .userId(TEST_USER)
                     .position(100)
                     .chapterId("ch-1")
                     .percentage(10.0)
@@ -200,6 +206,7 @@ class ReadingProgressServiceTest {
 
             ReadingProgress progress2 = ReadingProgress.builder()
                     .bookId(bookId2)
+                    .userId(TEST_USER)
                     .position(500)
                     .chapterId("ch-5")
                     .percentage(50.0)
@@ -208,14 +215,14 @@ class ReadingProgressServiceTest {
                     .lastReadAt(Instant.now())
                     .build();
 
-            when(bookRepository.existsById(bookId1)).thenReturn(true);
-            when(bookRepository.existsById(bookId2)).thenReturn(true);
-            when(progressRepository.findByBookId(bookId1)).thenReturn(Optional.of(progress1));
-            when(progressRepository.findByBookId(bookId2)).thenReturn(Optional.of(progress2));
+            when(bookRepository.existsByIdAndUserId(bookId1, TEST_USER)).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId(bookId2, TEST_USER)).thenReturn(true);
+            when(progressRepository.findByBookIdAndUserId(bookId1, TEST_USER)).thenReturn(Optional.of(progress1));
+            when(progressRepository.findByBookIdAndUserId(bookId2, TEST_USER)).thenReturn(Optional.of(progress2));
 
             // When
-            ReadingProgressResponse response1 = progressService.getProgress(bookId1);
-            ReadingProgressResponse response2 = progressService.getProgress(bookId2);
+            ReadingProgressResponse response1 = progressService.getProgress(bookId1, TEST_USER);
+            ReadingProgressResponse response2 = progressService.getProgress(bookId2, TEST_USER);
 
             // Then
             assertThat(response1.getBookId()).isEqualTo(bookId1);
@@ -235,12 +242,12 @@ class ReadingProgressServiceTest {
         @DisplayName("given existing progress when updateProgress then updates progress successfully")
         void givenExistingProgress_whenUpdateProgress_thenUpdatesProgressSuccessfully() {
             // Given
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.of(testProgress));
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testProgress));
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, testRequest);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, testRequest, TEST_USER);
 
             // Then
             assertThat(response).isNotNull();
@@ -254,12 +261,12 @@ class ReadingProgressServiceTest {
         @DisplayName("given no existing progress when updateProgress then creates new progress")
         void givenNoExistingProgress_whenUpdateProgress_thenCreatesNewProgress() {
             // Given
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, testRequest);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, testRequest, TEST_USER);
 
             // Then
             assertThat(response).isNotNull();
@@ -274,10 +281,10 @@ class ReadingProgressServiceTest {
         @DisplayName("given non-existent book when updateProgress then throws BookNotFoundException")
         void givenNonExistentBook_whenUpdateProgress_thenThrowsBookNotFoundException() {
             // Given
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
 
             // When/Then
-            assertThatThrownBy(() -> progressService.updateProgress(BOOK_ID, testRequest))
+            assertThatThrownBy(() -> progressService.updateProgress(BOOK_ID, testRequest, TEST_USER))
                     .isInstanceOf(BookNotFoundException.class)
                     .hasMessageContaining(BOOK_ID);
             verify(progressRepository, never()).save(any());
@@ -292,12 +299,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(450)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.of(testProgress));
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testProgress));
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getWpm()).isEqualTo(450);
@@ -314,12 +321,12 @@ class ReadingProgressServiceTest {
                     .chapterId("chapter-10")
                     .wpm(DEFAULT_WPM)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.of(testProgress));
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testProgress));
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getChapterId()).isEqualTo("chapter-10");
@@ -332,12 +339,12 @@ class ReadingProgressServiceTest {
         void givenValidRequest_whenUpdateProgress_thenSetsLastReadAtTimestamp() {
             // Given
             Instant beforeUpdate = Instant.now();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.of(testProgress));
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testProgress));
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            progressService.updateProgress(BOOK_ID, testRequest);
+            progressService.updateProgress(BOOK_ID, testRequest, TEST_USER);
 
             // Then
             verify(progressRepository).save(progressCaptor.capture());
@@ -371,6 +378,7 @@ class ReadingProgressServiceTest {
                     .totalWords(totalWords)
                     .language("en")
                     .fileHash("hash")
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
@@ -379,12 +387,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(DEFAULT_WPM)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(book));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(book));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getPercentage()).isEqualTo(expectedPercentage);
@@ -400,15 +408,16 @@ class ReadingProgressServiceTest {
                     .totalWords(0)
                     .language("en")
                     .fileHash("hash")
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(emptyBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(emptyBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, testRequest);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, testRequest, TEST_USER);
 
             // Then
             assertThat(response.getPercentage()).isEqualTo(0.0);
@@ -424,6 +433,7 @@ class ReadingProgressServiceTest {
                     .totalWords(3000)
                     .language("en")
                     .fileHash("hash")
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
@@ -432,12 +442,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(DEFAULT_WPM)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(book));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(book));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getPercentage()).isCloseTo(33.33, within(0.01));
@@ -469,6 +479,7 @@ class ReadingProgressServiceTest {
                     .totalWords(totalWords)
                     .language("en")
                     .fileHash("hash")
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
@@ -477,12 +488,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(wpm)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(book));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(book));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getEstimatedMinutesRemaining()).isEqualTo(expectedMinutes);
@@ -498,12 +509,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(0) // Edge case
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(book));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(book));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getEstimatedMinutesRemaining()).isEqualTo(0);
@@ -518,12 +529,12 @@ class ReadingProgressServiceTest {
                     .chapterId("last-chapter")
                     .wpm(DEFAULT_WPM)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getEstimatedMinutesRemaining()).isEqualTo(0);
@@ -539,12 +550,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(1000) // Very fast reader
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             // 10000 words / 1000 wpm = 10 minutes
@@ -562,39 +573,39 @@ class ReadingProgressServiceTest {
         @DisplayName("given existing progress when deleteProgress then deletes progress successfully")
         void givenExistingProgress_whenDeleteProgress_thenDeletesProgressSuccessfully() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(true);
 
             // When
-            progressService.deleteProgress(BOOK_ID);
+            progressService.deleteProgress(BOOK_ID, TEST_USER);
 
             // Then
-            verify(progressRepository).deleteByBookId(BOOK_ID);
+            verify(progressRepository).deleteByBookIdAndUserId(BOOK_ID, TEST_USER);
         }
 
         @Test
         @DisplayName("given no existing progress when deleteProgress then still succeeds (idempotent)")
         void givenNoExistingProgress_whenDeleteProgress_thenSucceedsIdempotent() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(true);
 
             // When - should not throw
-            progressService.deleteProgress(BOOK_ID);
+            progressService.deleteProgress(BOOK_ID, TEST_USER);
 
             // Then
-            verify(progressRepository).deleteByBookId(BOOK_ID);
+            verify(progressRepository).deleteByBookIdAndUserId(BOOK_ID, TEST_USER);
         }
 
         @Test
         @DisplayName("given non-existent book when deleteProgress then throws BookNotFoundException")
         void givenNonExistentBook_whenDeleteProgress_thenThrowsBookNotFoundException() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(false);
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(false);
 
             // When/Then
-            assertThatThrownBy(() -> progressService.deleteProgress(BOOK_ID))
+            assertThatThrownBy(() -> progressService.deleteProgress(BOOK_ID, TEST_USER))
                     .isInstanceOf(BookNotFoundException.class)
                     .hasMessageContaining(BOOK_ID);
-            verify(progressRepository, never()).deleteByBookId(anyString());
+            verify(progressRepository, never()).deleteByBookIdAndUserId(anyString(), anyString());
         }
 
         @Test
@@ -603,14 +614,14 @@ class ReadingProgressServiceTest {
             // Given
             String bookId1 = "book-1";
             String bookId2 = "book-2";
-            when(bookRepository.existsById(bookId1)).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId(bookId1, TEST_USER)).thenReturn(true);
 
             // When
-            progressService.deleteProgress(bookId1);
+            progressService.deleteProgress(bookId1, TEST_USER);
 
             // Then
-            verify(progressRepository).deleteByBookId(bookId1);
-            verify(progressRepository, never()).deleteByBookId(bookId2);
+            verify(progressRepository).deleteByBookIdAndUserId(bookId1, TEST_USER);
+            verify(progressRepository, never()).deleteByBookIdAndUserId(eq(bookId2), anyString());
         }
     }
 
@@ -633,6 +644,7 @@ class ReadingProgressServiceTest {
                     .totalWords(5000)
                     .language("en")
                     .fileHash("hash1")
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
@@ -643,6 +655,7 @@ class ReadingProgressServiceTest {
                     .totalWords(20000)
                     .language("en")
                     .fileHash("hash2")
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
@@ -659,14 +672,14 @@ class ReadingProgressServiceTest {
                     .wpm(400)
                     .build();
 
-            when(bookRepository.findById(bookId1)).thenReturn(Optional.of(book1));
-            when(bookRepository.findById(bookId2)).thenReturn(Optional.of(book2));
-            when(progressRepository.findByBookId(anyString())).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(bookId1, TEST_USER)).thenReturn(Optional.of(book1));
+            when(bookRepository.findByIdAndUserId(bookId2, TEST_USER)).thenReturn(Optional.of(book2));
+            when(progressRepository.findByBookIdAndUserId(anyString(), eq(TEST_USER))).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response1 = progressService.updateProgress(bookId1, request1);
-            ReadingProgressResponse response2 = progressService.updateProgress(bookId2, request2);
+            ReadingProgressResponse response1 = progressService.updateProgress(bookId1, request1, TEST_USER);
+            ReadingProgressResponse response2 = progressService.updateProgress(bookId2, request2, TEST_USER);
 
             // Then
             assertThat(response1.getBookId()).isEqualTo(bookId1);
@@ -689,6 +702,7 @@ class ReadingProgressServiceTest {
 
             ReadingProgress progress1 = ReadingProgress.builder()
                     .bookId(bookId1)
+                    .userId(TEST_USER)
                     .position(100)
                     .chapterId("ch-1")
                     .percentage(10.0)
@@ -699,6 +713,7 @@ class ReadingProgressServiceTest {
 
             ReadingProgress progress2 = ReadingProgress.builder()
                     .bookId(bookId2)
+                    .userId(TEST_USER)
                     .position(900)
                     .chapterId("ch-9")
                     .percentage(90.0)
@@ -707,14 +722,14 @@ class ReadingProgressServiceTest {
                     .lastReadAt(Instant.now())
                     .build();
 
-            when(bookRepository.existsById(bookId1)).thenReturn(true);
-            when(bookRepository.existsById(bookId2)).thenReturn(true);
-            when(progressRepository.findByBookId(bookId1)).thenReturn(Optional.of(progress1));
-            when(progressRepository.findByBookId(bookId2)).thenReturn(Optional.of(progress2));
+            when(bookRepository.existsByIdAndUserId(bookId1, TEST_USER)).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId(bookId2, TEST_USER)).thenReturn(true);
+            when(progressRepository.findByBookIdAndUserId(bookId1, TEST_USER)).thenReturn(Optional.of(progress1));
+            when(progressRepository.findByBookIdAndUserId(bookId2, TEST_USER)).thenReturn(Optional.of(progress2));
 
             // When
-            ReadingProgressResponse response1 = progressService.getProgress(bookId1);
-            ReadingProgressResponse response2 = progressService.getProgress(bookId2);
+            ReadingProgressResponse response1 = progressService.getProgress(bookId1, TEST_USER);
+            ReadingProgressResponse response2 = progressService.getProgress(bookId2, TEST_USER);
 
             // Then
             assertThat(response1.getBookId()).isEqualTo(bookId1);
@@ -740,12 +755,12 @@ class ReadingProgressServiceTest {
                     .chapterId("chapter-1")
                     .wpm(DEFAULT_WPM)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getPosition()).isEqualTo(0);
@@ -764,6 +779,7 @@ class ReadingProgressServiceTest {
                     .totalWords(largeWordCount)
                     .language("en")
                     .fileHash("hash")
+                    .userId(TEST_USER)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
@@ -772,12 +788,12 @@ class ReadingProgressServiceTest {
                     .chapterId("chapter-50")
                     .wpm(300)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(largeBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(largeBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getPercentage()).isEqualTo(50.0);
@@ -793,12 +809,12 @@ class ReadingProgressServiceTest {
                     .chapterId("last-chapter")
                     .wpm(DEFAULT_WPM)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getPercentage()).isEqualTo(100.0);
@@ -814,12 +830,12 @@ class ReadingProgressServiceTest {
                     .chapterId("extra-chapter")
                     .wpm(DEFAULT_WPM)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             // Percentage can exceed 100% in this edge case
@@ -835,12 +851,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(50) // Minimum valid WPM according to validation
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getWpm()).isEqualTo(50);
@@ -855,6 +871,7 @@ class ReadingProgressServiceTest {
             ReadingProgress existingProgress = ReadingProgress.builder()
                     .id(existingId)
                     .bookId(BOOK_ID)
+                    .userId(TEST_USER)
                     .position(500)
                     .chapterId("old-chapter")
                     .percentage(5.0)
@@ -862,12 +879,12 @@ class ReadingProgressServiceTest {
                     .estimatedMinutesRemaining(40)
                     .lastReadAt(Instant.now().minusSeconds(3600))
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.of(existingProgress));
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(existingProgress));
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            progressService.updateProgress(BOOK_ID, testRequest);
+            progressService.updateProgress(BOOK_ID, testRequest, TEST_USER);
 
             // Then
             verify(progressRepository).save(progressCaptor.capture());
@@ -885,12 +902,12 @@ class ReadingProgressServiceTest {
                     .chapterId(CHAPTER_ID)
                     .wpm(wpm)
                     .build();
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request);
+            ReadingProgressResponse response = progressService.updateProgress(BOOK_ID, request, TEST_USER);
 
             // Then
             assertThat(response.getWpm()).isEqualTo(wpm);
@@ -909,12 +926,12 @@ class ReadingProgressServiceTest {
         @DisplayName("given valid update request when updateProgress then calls save exactly once")
         void givenValidUpdateRequest_whenUpdateProgress_thenCallsSaveExactlyOnce() {
             // Given
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            progressService.updateProgress(BOOK_ID, testRequest);
+            progressService.updateProgress(BOOK_ID, testRequest, TEST_USER);
 
             // Then
             verify(progressRepository, times(1)).save(any(ReadingProgress.class));
@@ -924,41 +941,41 @@ class ReadingProgressServiceTest {
         @DisplayName("given valid update request when updateProgress then verifies book exists first")
         void givenValidUpdateRequest_whenUpdateProgress_thenVerifiesBookExistsFirst() {
             // Given
-            when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(testBook));
-            when(progressRepository.findByBookId(BOOK_ID)).thenReturn(Optional.empty());
+            when(bookRepository.findByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.of(testBook));
+            when(progressRepository.findByBookIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(Optional.empty());
             when(progressRepository.save(any(ReadingProgress.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            progressService.updateProgress(BOOK_ID, testRequest);
+            progressService.updateProgress(BOOK_ID, testRequest, TEST_USER);
 
             // Then
-            verify(bookRepository).findById(BOOK_ID);
+            verify(bookRepository).findByIdAndUserId(BOOK_ID, TEST_USER);
         }
 
         @Test
         @DisplayName("given existing book when deleteProgress then verifies book exists and deletes")
         void givenExistingBook_whenDeleteProgress_thenVerifiesBookExistsAndDeletes() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(true);
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(true);
 
             // When
-            progressService.deleteProgress(BOOK_ID);
+            progressService.deleteProgress(BOOK_ID, TEST_USER);
 
             // Then
-            verify(bookRepository).existsById(BOOK_ID);
-            verify(progressRepository).deleteByBookId(BOOK_ID);
+            verify(bookRepository).existsByIdAndUserId(BOOK_ID, TEST_USER);
+            verify(progressRepository).deleteByBookIdAndUserId(BOOK_ID, TEST_USER);
         }
 
         @Test
         @DisplayName("given non-existent book when deleteProgress then does not call deleteByBookId")
         void givenNonExistentBook_whenDeleteProgress_thenDoesNotCallDeleteByBookId() {
             // Given
-            when(bookRepository.existsById(BOOK_ID)).thenReturn(false);
+            when(bookRepository.existsByIdAndUserId(BOOK_ID, TEST_USER)).thenReturn(false);
 
             // When/Then
-            assertThatThrownBy(() -> progressService.deleteProgress(BOOK_ID))
+            assertThatThrownBy(() -> progressService.deleteProgress(BOOK_ID, TEST_USER))
                     .isInstanceOf(BookNotFoundException.class);
-            verify(progressRepository, never()).deleteByBookId(anyString());
+            verify(progressRepository, never()).deleteByBookIdAndUserId(anyString(), anyString());
         }
     }
 }

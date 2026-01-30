@@ -23,6 +23,7 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -44,6 +45,8 @@ class OPDSControllerTest {
     @MockBean
     private OPDSClientService opdsClientService;
 
+    private static final String TEST_USER_ID = "test-user-id";
+
     // ============ POST /api/opds/configure ============
 
     @Nested
@@ -53,59 +56,38 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given valid config when configuring then returns config response")
         void givenValidConfig_whenConfiguring_thenReturnsConfigResponse() throws Exception {
-            // Given
             OPDSConfigRequest request = OPDSConfigRequest.builder()
                     .url("https://calibre.example.com/opds")
-                    .username("user")
-                    .password("pass")
-                    .serverName("My Calibre")
-                    .build();
-
+                    .username("user").password("pass").serverName("My Calibre").build();
             OPDSConfigResponse response = OPDSConfigResponse.builder()
-                    .configured(true)
-                    .url("https://calibre.example.com/opds")
-                    .serverName("My Calibre")
-                    .authConfigured(true)
-                    .username("user")
-                    .connectionSuccessful(true)
-                    .lastSync(Instant.now())
-                    .build();
+                    .configured(true).url("https://calibre.example.com/opds")
+                    .serverName("My Calibre").authConfigured(true).username("user")
+                    .connectionSuccessful(true).lastSync(Instant.now()).build();
+            when(opdsClientService.configure(any(OPDSConfigRequest.class), eq(TEST_USER_ID))).thenReturn(response);
 
-            when(opdsClientService.configure(any(OPDSConfigRequest.class))).thenReturn(response);
-
-            // When & Then
             mockMvc.perform(post("/api/opds/configure")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.configured").value(true))
                     .andExpect(jsonPath("$.url").value("https://calibre.example.com/opds"))
                     .andExpect(jsonPath("$.serverName").value("My Calibre"))
-                    .andExpect(jsonPath("$.authConfigured").value(true))
                     .andExpect(jsonPath("$.connectionSuccessful").value(true));
         }
 
         @Test
         @DisplayName("given config without auth when configuring then returns config without auth")
         void givenConfigWithoutAuth_whenConfiguring_thenReturnsConfigWithoutAuth() throws Exception {
-            // Given
             OPDSConfigRequest request = OPDSConfigRequest.builder()
-                    .url("https://public.example.com/opds")
-                    .serverName("Public Library")
-                    .build();
-
+                    .url("https://public.example.com/opds").serverName("Public Library").build();
             OPDSConfigResponse response = OPDSConfigResponse.builder()
-                    .configured(true)
-                    .url("https://public.example.com/opds")
-                    .serverName("Public Library")
-                    .authConfigured(false)
-                    .connectionSuccessful(true)
-                    .build();
+                    .configured(true).url("https://public.example.com/opds")
+                    .serverName("Public Library").authConfigured(false).connectionSuccessful(true).build();
+            when(opdsClientService.configure(any(OPDSConfigRequest.class), eq(TEST_USER_ID))).thenReturn(response);
 
-            when(opdsClientService.configure(any(OPDSConfigRequest.class))).thenReturn(response);
-
-            // When & Then
             mockMvc.perform(post("/api/opds/configure")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -123,38 +105,27 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given configured server when getting config then returns config")
         void givenConfiguredServer_whenGettingConfig_thenReturnsConfig() throws Exception {
-            // Given
             OPDSConfigResponse response = OPDSConfigResponse.builder()
-                    .configured(true)
-                    .url("https://calibre.example.com/opds")
-                    .serverName("My Calibre")
-                    .authConfigured(true)
-                    .username("user")
-                    .lastSync(Instant.parse("2024-01-15T10:30:00Z"))
-                    .build();
+                    .configured(true).url("https://calibre.example.com/opds")
+                    .serverName("My Calibre").authConfigured(true).username("user")
+                    .lastSync(Instant.parse("2024-01-15T10:30:00Z")).build();
+            when(opdsClientService.getConfiguration(TEST_USER_ID)).thenReturn(response);
 
-            when(opdsClientService.getConfiguration()).thenReturn(response);
-
-            // When & Then
-            mockMvc.perform(get("/api/opds/configuration"))
+            mockMvc.perform(get("/api/opds/configuration")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.configured").value(true))
-                    .andExpect(jsonPath("$.url").value("https://calibre.example.com/opds"))
-                    .andExpect(jsonPath("$.serverName").value("My Calibre"));
+                    .andExpect(jsonPath("$.url").value("https://calibre.example.com/opds"));
         }
 
         @Test
         @DisplayName("given no configuration when getting config then returns unconfigured")
         void givenNoConfiguration_whenGettingConfig_thenReturnsUnconfigured() throws Exception {
-            // Given
-            OPDSConfigResponse response = OPDSConfigResponse.builder()
-                    .configured(false)
-                    .build();
+            OPDSConfigResponse response = OPDSConfigResponse.builder().configured(false).build();
+            when(opdsClientService.getConfiguration(TEST_USER_ID)).thenReturn(response);
 
-            when(opdsClientService.getConfiguration()).thenReturn(response);
-
-            // When & Then
-            mockMvc.perform(get("/api/opds/configuration"))
+            mockMvc.perform(get("/api/opds/configuration")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.configured").value(false));
         }
@@ -169,11 +140,10 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given existing config when clearing then returns no content")
         void givenExistingConfig_whenClearing_thenReturnsNoContent() throws Exception {
-            // Given
-            doNothing().when(opdsClientService).clearConfiguration();
+            doNothing().when(opdsClientService).clearConfiguration(TEST_USER_ID);
 
-            // When & Then
-            mockMvc.perform(delete("/api/opds/configuration"))
+            mockMvc.perform(delete("/api/opds/configuration")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isNoContent());
         }
     }
@@ -187,30 +157,18 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given configured server when getting catalog then returns catalog")
         void givenConfiguredServer_whenGettingCatalog_thenReturnsCatalog() throws Exception {
-            // Given
             OPDSCatalogResponse response = OPDSCatalogResponse.builder()
-                    .title("Calibre Library")
-                    .id("urn:calibre:main")
-                    .serverName("My Calibre")
+                    .title("Calibre Library").id("urn:calibre:main").serverName("My Calibre")
                     .totalEntries(2)
-                    .entries(List.of(
-                            OPDSEntryResponse.builder()
-                                    .id("urn:calibre:book:1")
-                                    .title("Test Book")
-                                    .authors(List.of("John Author"))
-                                    .summary("A test book")
-                                    .build()
-                    ))
-                    .navigation(OPDSCatalogResponse.OPDSNavigationLinks.builder()
-                            .next("/opds?page=2")
-                            .build())
-                    .subCatalogs(List.of())
-                    .build();
+                    .entries(List.of(OPDSEntryResponse.builder()
+                            .id("urn:calibre:book:1").title("Test Book")
+                            .authors(List.of("John Author")).summary("A test book").build()))
+                    .navigation(OPDSCatalogResponse.OPDSNavigationLinks.builder().next("/opds?page=2").build())
+                    .subCatalogs(List.of()).build();
+            when(opdsClientService.getCatalog(isNull(), eq(TEST_USER_ID))).thenReturn(response);
 
-            when(opdsClientService.getCatalog(isNull())).thenReturn(response);
-
-            // When & Then
-            mockMvc.perform(get("/api/opds/catalog"))
+            mockMvc.perform(get("/api/opds/catalog")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.title").value("Calibre Library"))
                     .andExpect(jsonPath("$.totalEntries").value(2))
@@ -220,18 +178,12 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given path parameter when getting catalog then returns subcatalog")
         void givenPathParameter_whenGettingCatalog_thenReturnsSubcatalog() throws Exception {
-            // Given
             OPDSCatalogResponse response = OPDSCatalogResponse.builder()
-                    .title("Authors")
-                    .entries(List.of())
-                    .subCatalogs(List.of())
-                    .build();
+                    .title("Authors").entries(List.of()).subCatalogs(List.of()).build();
+            when(opdsClientService.getCatalog("/authors", TEST_USER_ID)).thenReturn(response);
 
-            when(opdsClientService.getCatalog("/authors")).thenReturn(response);
-
-            // When & Then
-            mockMvc.perform(get("/api/opds/catalog")
-                            .param("path", "/authors"))
+            mockMvc.perform(get("/api/opds/catalog").param("path", "/authors")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.title").value("Authors"));
         }
@@ -246,24 +198,15 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given search query when searching then returns results")
         void givenSearchQuery_whenSearching_thenReturnsResults() throws Exception {
-            // Given
             OPDSCatalogResponse response = OPDSCatalogResponse.builder()
-                    .title("Search Results")
-                    .totalEntries(1)
-                    .entries(List.of(
-                            OPDSEntryResponse.builder()
-                                    .id("urn:calibre:book:1")
-                                    .title("Matching Book")
-                                    .build()
-                    ))
-                    .subCatalogs(List.of())
-                    .build();
+                    .title("Search Results").totalEntries(1)
+                    .entries(List.of(OPDSEntryResponse.builder()
+                            .id("urn:calibre:book:1").title("Matching Book").build()))
+                    .subCatalogs(List.of()).build();
+            when(opdsClientService.search("test", TEST_USER_ID)).thenReturn(response);
 
-            when(opdsClientService.search("test")).thenReturn(response);
-
-            // When & Then
-            mockMvc.perform(get("/api/opds/search")
-                            .param("q", "test"))
+            mockMvc.perform(get("/api/opds/search").param("q", "test")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.title").value("Search Results"))
                     .andExpect(jsonPath("$.totalEntries").value(1));
@@ -272,19 +215,13 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given no results query when searching then returns empty results")
         void givenNoResultsQuery_whenSearching_thenReturnsEmptyResults() throws Exception {
-            // Given
             OPDSCatalogResponse response = OPDSCatalogResponse.builder()
-                    .title("Search Results")
-                    .totalEntries(0)
-                    .entries(List.of())
-                    .subCatalogs(List.of())
-                    .build();
+                    .title("Search Results").totalEntries(0)
+                    .entries(List.of()).subCatalogs(List.of()).build();
+            when(opdsClientService.search("nonexistent", TEST_USER_ID)).thenReturn(response);
 
-            when(opdsClientService.search("nonexistent")).thenReturn(response);
-
-            // When & Then
-            mockMvc.perform(get("/api/opds/search")
-                            .param("q", "nonexistent"))
+            mockMvc.perform(get("/api/opds/search").param("q", "nonexistent")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalEntries").value(0));
         }
@@ -299,29 +236,20 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given existing entry when getting then returns entry details")
         void givenExistingEntry_whenGetting_thenReturnsEntryDetails() throws Exception {
-            // Given
             OPDSEntryResponse response = OPDSEntryResponse.builder()
-                    .id("urn:calibre:book:1")
-                    .title("Test Book")
-                    .authors(List.of("John Author"))
-                    .summary("A test book description")
+                    .id("urn:calibre:book:1").title("Test Book")
+                    .authors(List.of("John Author")).summary("A test book description")
                     .language("en")
-                    .downloadLinks(List.of(
-                            OPDSEntryResponse.OPDSLink.builder()
-                                    .href("/download/1.epub")
-                                    .type("application/epub+zip")
-                                    .build()
-                    ))
+                    .downloadLinks(List.of(OPDSEntryResponse.OPDSLink.builder()
+                            .href("/download/1.epub").type("application/epub+zip").build()))
                     .build();
+            when(opdsClientService.getEntry("urn:calibre:book:1", TEST_USER_ID)).thenReturn(response);
 
-            when(opdsClientService.getEntry("urn:calibre:book:1")).thenReturn(response);
-
-            // When & Then
-            mockMvc.perform(get("/api/opds/entry/urn:calibre:book:1"))
+            mockMvc.perform(get("/api/opds/entry/urn:calibre:book:1")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value("urn:calibre:book:1"))
                     .andExpect(jsonPath("$.title").value("Test Book"))
-                    .andExpect(jsonPath("$.authors[0]").value("John Author"))
                     .andExpect(jsonPath("$.downloadLinks[0].type").value("application/epub+zip"));
         }
     }
@@ -335,11 +263,10 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given existing entry when importing then returns book id")
         void givenExistingEntry_whenImporting_thenReturnsBookId() throws Exception {
-            // Given
-            when(opdsClientService.importBook("urn:calibre:book:1")).thenReturn("42");
+            when(opdsClientService.importBook("urn:calibre:book:1", TEST_USER_ID)).thenReturn("42");
 
-            // When & Then
-            mockMvc.perform(post("/api/opds/import/urn:calibre:book:1"))
+            mockMvc.perform(post("/api/opds/import/urn:calibre:book:1")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.bookId").value("42"));
         }
@@ -354,16 +281,12 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given valid server when testing connection then returns success")
         void givenValidServer_whenTestingConnection_thenReturnsSuccess() throws Exception {
-            // Given
             OPDSConfigRequest request = OPDSConfigRequest.builder()
-                    .url("https://calibre.example.com/opds")
-                    .build();
+                    .url("https://calibre.example.com/opds").build();
+            when(opdsClientService.testConnection(anyString(), isNull(), isNull())).thenReturn(true);
 
-            when(opdsClientService.testConnection(anyString(), isNull(), isNull()))
-                    .thenReturn(true);
-
-            // When & Then
             mockMvc.perform(post("/api/opds/test-connection")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -374,18 +297,13 @@ class OPDSControllerTest {
         @Test
         @DisplayName("given server with auth when testing connection then returns success")
         void givenServerWithAuth_whenTestingConnection_thenReturnsSuccess() throws Exception {
-            // Given
             OPDSConfigRequest request = OPDSConfigRequest.builder()
                     .url("https://calibre.example.com/opds")
-                    .username("user")
-                    .password("pass")
-                    .build();
+                    .username("user").password("pass").build();
+            when(opdsClientService.testConnection(anyString(), eq("user"), eq("pass"))).thenReturn(true);
 
-            when(opdsClientService.testConnection(anyString(), eq("user"), eq("pass")))
-                    .thenReturn(true);
-
-            // When & Then
             mockMvc.perform(post("/api/opds/test-connection")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())

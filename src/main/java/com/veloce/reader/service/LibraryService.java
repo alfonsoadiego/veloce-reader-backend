@@ -29,17 +29,18 @@ public class LibraryService {
 
     private final BookRepository bookRepository;
     private final EpubParserService epubParserService;
+    private final EpubValidationService epubValidationService;
     private final StorageService storageService;
     private final TextProcessorService textProcessorService;
 
-    public List<BookResponse> getAllBooks() {
-        return bookRepository.findAll().stream()
+    public List<BookResponse> getAllBooks(String userId) {
+        return bookRepository.findByUserId(userId).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
-    public BookResponse getBook(String id) {
-        Book book = bookRepository.findById(id)
+    public BookResponse getBook(String id, String userId) {
+        Book book = bookRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new BookNotFoundException(id));
         return mapToResponse(book);
     }
@@ -48,16 +49,17 @@ public class LibraryService {
      * Gets the file hash of a book for ETag caching.
      *
      * @param id Book ID
+     * @param userId User ID
      * @return File hash string
      */
-    public String getBookFileHash(String id) {
-        Book book = bookRepository.findById(id)
+    public String getBookFileHash(String id, String userId) {
+        Book book = bookRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new BookNotFoundException(id));
         return book.getFileHash();
     }
 
-    public BookContentResponse getBookContent(String id) {
-        Book book = bookRepository.findById(id)
+    public BookContentResponse getBookContent(String id, String userId) {
+        Book book = bookRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new BookNotFoundException(id));
 
         // Load and tokenize the book content
@@ -71,13 +73,20 @@ public class LibraryService {
     }
 
     @Transactional
-    public BookResponse uploadBook(MultipartFile file) {
+    public BookResponse uploadBook(MultipartFile file, String userId) {
         try {
-            // Parse the EPUB
-            ParsedEpub parsedEpub = epubParserService.parse(file.getInputStream(), file.getOriginalFilename());
+            // Read file bytes once for validation and parsing
+            byte[] fileBytes = file.getBytes();
 
-            // Check for duplicates
-            if (bookRepository.existsByFileHash(parsedEpub.fileHash())) {
+            // Validate the EPUB structure and content before parsing
+            epubValidationService.validate(fileBytes, file.getOriginalFilename());
+
+            // Parse the EPUB from validated bytes
+            ParsedEpub parsedEpub = epubParserService.parse(
+                    new java.io.ByteArrayInputStream(fileBytes), file.getOriginalFilename());
+
+            // Check for duplicates per user
+            if (bookRepository.existsByFileHashAndUserId(parsedEpub.fileHash(), userId)) {
                 throw new BookDuplicateException(parsedEpub.fileHash());
             }
 
@@ -91,13 +100,14 @@ public class LibraryService {
                     .isbn(parsedEpub.metadata().isbn())
                     .fileHash(parsedEpub.fileHash())
                     .totalWords(parsedEpub.totalWords())
+                    .userId(userId)
                     .build();
 
             // Save to database
             book = bookRepository.save(book);
 
-            // Store the file
-            storageService.storeBook(book.getId(), file.getInputStream());
+            // Store the file from validated bytes
+            storageService.storeBook(book.getId(), new java.io.ByteArrayInputStream(fileBytes));
 
             // Store cover if available
             if (parsedEpub.hasCover()) {
@@ -122,11 +132,12 @@ public class LibraryService {
      *
      * @param epubData The EPUB file content as bytes
      * @param filename Original filename for the EPUB
+     * @param userId User ID
      * @return The created book response
      */
     @Transactional
-    public BookResponse importBook(byte[] epubData, String filename) {
-        return importBook(epubData, filename, null, null);
+    public BookResponse importBook(byte[] epubData, String filename, String userId) {
+        return importBook(epubData, filename, null, null, userId);
     }
 
     /**
@@ -135,11 +146,12 @@ public class LibraryService {
      * @param epubData The EPUB file content as bytes
      * @param filename Original filename for the EPUB
      * @param coverData Optional cover image data (from OPDS)
+     * @param userId User ID
      * @return The created book response
      */
     @Transactional
-    public BookResponse importBook(byte[] epubData, String filename, byte[] coverData) {
-        return importBook(epubData, filename, coverData, null);
+    public BookResponse importBook(byte[] epubData, String filename, byte[] coverData, String userId) {
+        return importBook(epubData, filename, coverData, null, userId);
     }
 
     /**
@@ -149,16 +161,20 @@ public class LibraryService {
      * @param filename Original filename for the EPUB
      * @param coverData Optional cover image data (from OPDS)
      * @param opdsEntryId Optional OPDS entry ID for tracking imports
+     * @param userId User ID
      * @return The created book response
      */
     @Transactional
-    public BookResponse importBook(byte[] epubData, String filename, byte[] coverData, String opdsEntryId) {
+    public BookResponse importBook(byte[] epubData, String filename, byte[] coverData, String opdsEntryId, String userId) {
+        // Validate the EPUB structure and content before parsing
+        epubValidationService.validate(epubData, filename);
+
         try (InputStream epubStream = new java.io.ByteArrayInputStream(epubData)) {
             // Parse the EPUB
             ParsedEpub parsedEpub = epubParserService.parse(epubStream, filename);
 
-            // Check for duplicates
-            if (bookRepository.existsByFileHash(parsedEpub.fileHash())) {
+            // Check for duplicates per user
+            if (bookRepository.existsByFileHashAndUserId(parsedEpub.fileHash(), userId)) {
                 throw new BookDuplicateException(parsedEpub.fileHash());
             }
 
@@ -173,6 +189,7 @@ public class LibraryService {
                     .fileHash(parsedEpub.fileHash())
                     .totalWords(parsedEpub.totalWords())
                     .opdsEntryId(opdsEntryId)
+                    .userId(userId)
                     .build();
 
             // Save to database
@@ -206,8 +223,8 @@ public class LibraryService {
     }
 
     @Transactional
-    public void deleteBook(String id) {
-        if (!bookRepository.existsById(id)) {
+    public void deleteBook(String id, String userId) {
+        if (!bookRepository.existsByIdAndUserId(id, userId)) {
             throw new BookNotFoundException(id);
         }
 
@@ -215,8 +232,8 @@ public class LibraryService {
         bookRepository.deleteById(id);
     }
 
-    public byte[] getBookCover(String id) {
-        if (!bookRepository.existsById(id)) {
+    public byte[] getBookCover(String id, String userId) {
+        if (!bookRepository.existsByIdAndUserId(id, userId)) {
             throw new BookNotFoundException(id);
         }
         return storageService.loadCover(id);

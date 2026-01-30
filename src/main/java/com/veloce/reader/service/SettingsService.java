@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Service for managing user settings, particularly RSVP configuration.
- * Uses singleton pattern - only one settings row exists in the database.
+ * Each user has their own settings row identified by userId.
  */
 @Service
 @RequiredArgsConstructor
@@ -21,29 +21,31 @@ public class SettingsService {
     private final UserSettingsRepository userSettingsRepository;
 
     /**
-     * Retrieves current RSVP settings.
+     * Retrieves current RSVP settings for the given user.
      * Creates default settings if none exist.
      *
+     * @param userId The user's identifier
      * @return current RSVP settings with base delay values
      */
     @Transactional(readOnly = true)
-    public RSVPSettingsResponse getRSVPSettings() {
-        UserSettings settings = userSettingsRepository.getOrCreateSettings();
-        log.debug("Retrieved RSVP settings: fadeEnabled={}, defaultWpm={}",
-                settings.getFadeAnimationEnabled(), settings.getDefaultWpm());
+    public RSVPSettingsResponse getRSVPSettings(String userId) {
+        UserSettings settings = userSettingsRepository.getOrCreateSettings(userId);
+        log.debug("Retrieved RSVP settings for user {}: fadeEnabled={}, defaultWpm={}",
+                userId, settings.getFadeAnimationEnabled(), settings.getDefaultWpm());
         return mapToResponse(settings);
     }
 
     /**
-     * Updates RSVP settings with the provided values.
+     * Updates RSVP settings with the provided values for the given user.
      * Only non-null fields in the request will be updated.
      *
      * @param request the settings to update
+     * @param userId The user's identifier
      * @return updated RSVP settings
      */
     @Transactional
-    public RSVPSettingsResponse updateRSVPSettings(RSVPSettingsRequest request) {
-        UserSettings settings = userSettingsRepository.getOrCreateSettings();
+    public RSVPSettingsResponse updateRSVPSettings(RSVPSettingsRequest request, String userId) {
+        UserSettings settings = userSettingsRepository.getOrCreateSettings(userId);
 
         // Update delay multipliers (only if provided)
         if (request.getDelayLongWord() != null) {
@@ -90,8 +92,8 @@ public class SettingsService {
         }
 
         UserSettings savedSettings = userSettingsRepository.save(settings);
-        log.info("Updated RSVP settings: fadeEnabled={}, defaultWpm={}",
-                savedSettings.getFadeAnimationEnabled(), savedSettings.getDefaultWpm());
+        log.info("Updated RSVP settings for user {}: fadeEnabled={}, defaultWpm={}",
+                userId, savedSettings.getFadeAnimationEnabled(), savedSettings.getDefaultWpm());
 
         return mapToResponse(savedSettings);
     }

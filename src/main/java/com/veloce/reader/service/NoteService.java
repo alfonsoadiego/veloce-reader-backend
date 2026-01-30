@@ -29,14 +29,15 @@ public class NoteService {
      * Gets all notes for a book.
      *
      * @param bookId The book ID
+     * @param userId The user ID
      * @return List of notes for the book
      */
-    public List<NoteResponse> getNotesByBook(String bookId) {
-        if (!bookRepository.existsById(bookId)) {
+    public List<NoteResponse> getNotesByBook(String bookId, String userId) {
+        if (!bookRepository.existsByIdAndUserId(bookId, userId)) {
             throw new BookNotFoundException(bookId);
         }
 
-        return noteRepository.findByBookIdOrderByCreatedAtDesc(bookId)
+        return noteRepository.findByBookIdAndUserIdOrderByCreatedAtDesc(bookId, userId)
                 .stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
@@ -47,14 +48,15 @@ public class NoteService {
      *
      * @param bookId The book ID
      * @param chapterId The chapter ID
+     * @param userId The user ID
      * @return List of notes for the chapter
      */
-    public List<NoteResponse> getNotesByChapter(String bookId, String chapterId) {
-        if (!bookRepository.existsById(bookId)) {
+    public List<NoteResponse> getNotesByChapter(String bookId, String chapterId, String userId) {
+        if (!bookRepository.existsByIdAndUserId(bookId, userId)) {
             throw new BookNotFoundException(bookId);
         }
 
-        return noteRepository.findByBookIdAndChapterIdOrderByCreatedAtDesc(bookId, chapterId)
+        return noteRepository.findByBookIdAndChapterIdAndUserIdOrderByCreatedAtDesc(bookId, chapterId, userId)
                 .stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
@@ -65,11 +67,12 @@ public class NoteService {
      *
      * @param bookId The book ID
      * @param request The create note request
+     * @param userId The user ID
      * @return The created note
      */
     @Transactional
-    public NoteResponse createNote(String bookId, CreateNoteRequest request) {
-        if (!bookRepository.existsById(bookId)) {
+    public NoteResponse createNote(String bookId, CreateNoteRequest request, String userId) {
+        if (!bookRepository.existsByIdAndUserId(bookId, userId)) {
             throw new BookNotFoundException(bookId);
         }
 
@@ -77,6 +80,7 @@ public class NoteService {
                 .bookId(bookId)
                 .chapterId(request.getChapterId())
                 .content(request.getContent())
+                .userId(userId)
                 .build();
 
         note = noteRepository.save(note);
@@ -89,19 +93,20 @@ public class NoteService {
      * @param bookId The book ID
      * @param noteId The note ID
      * @param request The update note request
+     * @param userId The user ID
      * @return The updated note
      */
     @Transactional
-    public NoteResponse updateNote(String bookId, String noteId, UpdateNoteRequest request) {
-        if (!bookRepository.existsById(bookId)) {
+    public NoteResponse updateNote(String bookId, String noteId, UpdateNoteRequest request, String userId) {
+        if (!bookRepository.existsByIdAndUserId(bookId, userId)) {
             throw new BookNotFoundException(bookId);
         }
 
         Note note = noteRepository.findById(noteId)
                 .orElseThrow(() -> new NoteNotFoundException(noteId));
 
-        // Verify note belongs to the book
-        if (!note.getBookId().equals(bookId)) {
+        // Verify note belongs to the book and user
+        if (!note.getBookId().equals(bookId) || !note.getUserId().equals(userId)) {
             throw new NoteNotFoundException(noteId);
         }
 
@@ -115,18 +120,19 @@ public class NoteService {
      *
      * @param bookId The book ID
      * @param noteId The note ID
+     * @param userId The user ID
      */
     @Transactional
-    public void deleteNote(String bookId, String noteId) {
-        if (!bookRepository.existsById(bookId)) {
+    public void deleteNote(String bookId, String noteId, String userId) {
+        if (!bookRepository.existsByIdAndUserId(bookId, userId)) {
             throw new BookNotFoundException(bookId);
         }
 
         Note note = noteRepository.findById(noteId)
                 .orElseThrow(() -> new NoteNotFoundException(noteId));
 
-        // Verify note belongs to the book
-        if (!note.getBookId().equals(bookId)) {
+        // Verify note belongs to the book and user
+        if (!note.getBookId().equals(bookId) || !note.getUserId().equals(userId)) {
             throw new NoteNotFoundException(noteId);
         }
 
@@ -137,10 +143,11 @@ public class NoteService {
      * Deletes all notes for a book.
      *
      * @param bookId The book ID
+     * @param userId The user ID
      */
     @Transactional
-    public void deleteNotesByBook(String bookId) {
-        noteRepository.deleteByBookId(bookId);
+    public void deleteNotesByBook(String bookId, String userId) {
+        noteRepository.deleteByBookIdAndUserId(bookId, userId);
     }
 
     private NoteResponse mapToResponse(Note note) {

@@ -24,14 +24,14 @@ public class ReadingProgressService {
     private final ReadingProgressRepository progressRepository;
     private final BookRepository bookRepository;
 
-    public ReadingProgressResponse getProgress(String bookId) {
-        // Verify book exists first
-        if (!bookRepository.existsById(bookId)) {
+    public ReadingProgressResponse getProgress(String bookId, String userId) {
+        // Verify book exists for this user
+        if (!bookRepository.existsByIdAndUserId(bookId, userId)) {
             throw new BookNotFoundException(bookId);
         }
 
         // Return existing progress or default "zero progress"
-        return progressRepository.findByBookId(bookId)
+        return progressRepository.findByBookIdAndUserId(bookId, userId)
                 .map(this::mapToResponse)
                 .orElseGet(() -> ReadingProgressResponse.builder()
                         .bookId(bookId)
@@ -43,9 +43,9 @@ public class ReadingProgressService {
     }
 
     @Transactional
-    public ReadingProgressResponse updateProgress(String bookId, UpdateProgressRequest request) {
-        // Verify book exists
-        Book book = bookRepository.findById(bookId)
+    public ReadingProgressResponse updateProgress(String bookId, UpdateProgressRequest request, String userId) {
+        // Verify book exists for this user
+        Book book = bookRepository.findByIdAndUserId(bookId, userId)
                 .orElseThrow(() -> new BookNotFoundException(bookId));
 
         // Calculate percentage and estimated time
@@ -59,9 +59,10 @@ public class ReadingProgressService {
                 : 0;
 
         // Find existing or create new
-        ReadingProgress progress = progressRepository.findByBookId(bookId)
+        ReadingProgress progress = progressRepository.findByBookIdAndUserId(bookId, userId)
                 .orElse(ReadingProgress.builder()
                         .bookId(bookId)
+                        .userId(userId)
                         .build());
 
         // Update fields
@@ -77,14 +78,14 @@ public class ReadingProgressService {
     }
 
     @Transactional
-    public void deleteProgress(String bookId) {
-        // Verify book exists first
-        if (!bookRepository.existsById(bookId)) {
+    public void deleteProgress(String bookId, String userId) {
+        // Verify book exists for this user
+        if (!bookRepository.existsByIdAndUserId(bookId, userId)) {
             throw new BookNotFoundException(bookId);
         }
 
         // Idempotent delete - just delete if exists, no error if not
-        progressRepository.deleteByBookId(bookId);
+        progressRepository.deleteByBookIdAndUserId(bookId, userId);
     }
 
     private ReadingProgressResponse mapToResponse(ReadingProgress progress) {

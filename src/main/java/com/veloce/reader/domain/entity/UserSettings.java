@@ -23,6 +23,12 @@ public class UserSettings {
     private Long id;
 
     /**
+     * User identifier from Keycloak JWT subject claim.
+     */
+    @Column(nullable = false, unique = true)
+    private String userId;
+
+    /**
      * OPDS server base URL (e.g., "https://calibre.example.com/opds")
      */
     @Column(name = "opds_url")

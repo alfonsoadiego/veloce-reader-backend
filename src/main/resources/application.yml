@@ -23,6 +23,12 @@ spring:
       enabled: true
       path: /h2-console
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/veloce-reader}
+
   servlet:
     multipart:
       max-file-size: 50MB
@@ -35,6 +41,9 @@ veloce:
   storage:
     books-path: ./data/books
     covers-path: ./data/covers
+  security:
+    cors:
+      allowed-origins: ${VELOCE_CORS_ORIGINS:http://localhost:5173}
 
 management:
   endpoints:
@@ -98,10 +107,19 @@ spring:
     hibernate:
       ddl-auto: validate
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/veloce-reader}
+
 veloce:
   storage:
     books-path: ${VELOCE_STORAGE_BOOKS_PATH:/data/books}
     covers-path: ${VELOCE_STORAGE_COVERS_PATH:/data/covers}
+  security:
+    cors:
+      allowed-origins: ${VELOCE_CORS_ORIGINS:http://localhost:5173}
 
 management:
   endpoints:
@@ -137,10 +155,19 @@ spring:
     hibernate:
       ddl-auto: update
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/veloce-reader}
+
 veloce:
   storage:
     books-path: ${VELOCE_STORAGE_BOOKS_PATH:/data/books}
     covers-path: ${VELOCE_STORAGE_COVERS_PATH:/data/covers}
+  security:
+    cors:
+      allowed-origins: ${VELOCE_CORS_ORIGINS:http://localhost:5173}
 
 management:
   endpoints:

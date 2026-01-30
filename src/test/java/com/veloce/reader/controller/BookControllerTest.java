@@ -23,7 +23,9 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -41,6 +43,8 @@ class BookControllerTest {
 
     @MockBean
     private LibraryService libraryService;
+
+    private static final String TEST_USER_ID = "test-user-id";
 
     // ============ Test Data Builders ============
 
@@ -106,15 +110,15 @@ class BookControllerTest {
         @DisplayName("given empty library when listing books then returns empty array")
         void givenEmptyLibrary_whenListingBooks_thenReturnsEmptyArray() throws Exception {
             // Given
-            when(libraryService.getAllBooks()).thenReturn(Collections.emptyList());
+            when(libraryService.getAllBooks(TEST_USER_ID)).thenReturn(Collections.emptyList());
 
             // When & Then
-            mockMvc.perform(get("/api/books"))
+            mockMvc.perform(get("/api/books").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$", hasSize(0)));
 
-            verify(libraryService).getAllBooks();
+            verify(libraryService).getAllBooks(TEST_USER_ID);
         }
 
         @Test
@@ -123,10 +127,10 @@ class BookControllerTest {
             // Given
             BookResponse book1 = createBookResponse("1", "First Book", List.of("Author One"));
             BookResponse book2 = createBookResponse("2", "Second Book", List.of("Author Two"));
-            when(libraryService.getAllBooks()).thenReturn(List.of(book1, book2));
+            when(libraryService.getAllBooks(TEST_USER_ID)).thenReturn(List.of(book1, book2));
 
             // When & Then
-            mockMvc.perform(get("/api/books"))
+            mockMvc.perform(get("/api/books").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$", hasSize(2)))
@@ -135,7 +139,7 @@ class BookControllerTest {
                     .andExpect(jsonPath("$[1].id").value("2"))
                     .andExpect(jsonPath("$[1].title").value("Second Book"));
 
-            verify(libraryService).getAllBooks();
+            verify(libraryService).getAllBooks(TEST_USER_ID);
         }
 
         @Test
@@ -144,10 +148,10 @@ class BookControllerTest {
             // Given
             BookResponse book = createBookResponse("1", "Collaborative Work",
                     List.of("Author A", "Author B", "Author C"));
-            when(libraryService.getAllBooks()).thenReturn(List.of(book));
+            when(libraryService.getAllBooks(TEST_USER_ID)).thenReturn(List.of(book));
 
             // When & Then
-            mockMvc.perform(get("/api/books"))
+            mockMvc.perform(get("/api/books").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].authors", hasSize(3)))
                     .andExpect(jsonPath("$[0].authors[0]").value("Author A"))
@@ -160,10 +164,10 @@ class BookControllerTest {
         void givenBook_whenListing_thenReturnsAllMetadataFields() throws Exception {
             // Given
             BookResponse book = createBookResponse("1", "Complete Book", List.of("Author"));
-            when(libraryService.getAllBooks()).thenReturn(List.of(book));
+            when(libraryService.getAllBooks(TEST_USER_ID)).thenReturn(List.of(book));
 
             // When & Then
-            mockMvc.perform(get("/api/books"))
+            mockMvc.perform(get("/api/books").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].id").value("1"))
                     .andExpect(jsonPath("$[0].title").value("Complete Book"))
@@ -196,16 +200,17 @@ class BookControllerTest {
                     "mock epub content".getBytes()
             );
             BookResponse createdBook = createBookResponse("1", "Uploaded Book", List.of("Author"));
-            when(libraryService.uploadBook(any())).thenReturn(createdBook);
+            when(libraryService.uploadBook(any(), eq(TEST_USER_ID))).thenReturn(createdBook);
 
             // When & Then
-            mockMvc.perform(multipart("/api/books/upload").file(file))
+            mockMvc.perform(multipart("/api/books/upload").file(file)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isCreated())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.id").value("1"))
                     .andExpect(jsonPath("$.title").value("Uploaded Book"));
 
-            verify(libraryService).uploadBook(any());
+            verify(libraryService).uploadBook(any(), eq(TEST_USER_ID));
         }
 
         @Test
@@ -232,10 +237,11 @@ class BookControllerTest {
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
-            when(libraryService.uploadBook(any())).thenReturn(book);
+            when(libraryService.uploadBook(any(), eq(TEST_USER_ID))).thenReturn(book);
 
             // When & Then
-            mockMvc.perform(multipart("/api/books/upload").file(file))
+            mockMvc.perform(multipart("/api/books/upload").file(file)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.title").value("Don Quixote"))
                     .andExpect(jsonPath("$.authors[0]").value("Miguel de Cervantes"))
@@ -256,16 +262,16 @@ class BookControllerTest {
         void givenExistingBook_whenGettingById_thenReturnsBook() throws Exception {
             // Given
             BookResponse book = createBookResponse("123", "Existing Book", List.of("Author"));
-            when(libraryService.getBook("123")).thenReturn(book);
+            when(libraryService.getBook("123", TEST_USER_ID)).thenReturn(book);
 
             // When & Then
-            mockMvc.perform(get("/api/books/123"))
+            mockMvc.perform(get("/api/books/123").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.id").value("123"))
                     .andExpect(jsonPath("$.title").value("Existing Book"));
 
-            verify(libraryService).getBook("123");
+            verify(libraryService).getBook("123", TEST_USER_ID);
         }
 
         @Test
@@ -274,10 +280,10 @@ class BookControllerTest {
             // Given
             BookResponse book = createBookResponse("1", "Collaborative Work",
                     List.of("Author A", "Author B", "Author C"));
-            when(libraryService.getBook("1")).thenReturn(book);
+            when(libraryService.getBook("1", TEST_USER_ID)).thenReturn(book);
 
             // When & Then
-            mockMvc.perform(get("/api/books/1"))
+            mockMvc.perform(get("/api/books/1").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.authors", hasSize(3)))
                     .andExpect(jsonPath("$.authors[0]").value("Author A"))
@@ -291,14 +297,14 @@ class BookControllerTest {
             // Given
             String uuid = "550e8400-e29b-41d4-a716-446655440000";
             BookResponse book = createBookResponse(uuid, "UUID Book", List.of("Author"));
-            when(libraryService.getBook(uuid)).thenReturn(book);
+            when(libraryService.getBook(uuid, TEST_USER_ID)).thenReturn(book);
 
             // When & Then
-            mockMvc.perform(get("/api/books/" + uuid))
+            mockMvc.perform(get("/api/books/" + uuid).with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value(uuid));
 
-            verify(libraryService).getBook(uuid);
+            verify(libraryService).getBook(uuid, TEST_USER_ID);
         }
     }
 
@@ -312,13 +318,13 @@ class BookControllerTest {
         @DisplayName("given existing book when deleting then returns no content")
         void givenExistingBook_whenDeleting_thenReturnsNoContent() throws Exception {
             // Given
-            doNothing().when(libraryService).deleteBook("123");
+            doNothing().when(libraryService).deleteBook("123", TEST_USER_ID);
 
             // When & Then
-            mockMvc.perform(delete("/api/books/123"))
+            mockMvc.perform(delete("/api/books/123").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isNoContent());
 
-            verify(libraryService).deleteBook("123");
+            verify(libraryService).deleteBook("123", TEST_USER_ID);
         }
     }
 
@@ -333,15 +339,15 @@ class BookControllerTest {
         void givenBookWithCover_whenGettingCover_thenReturnsImage() throws Exception {
             // Given
             byte[] coverData = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0};
-            when(libraryService.getBookCover("123")).thenReturn(coverData);
+            when(libraryService.getBookCover("123", TEST_USER_ID)).thenReturn(coverData);
 
             // When & Then
-            mockMvc.perform(get("/api/books/123/cover"))
+            mockMvc.perform(get("/api/books/123/cover").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.IMAGE_JPEG))
                     .andExpect(content().bytes(coverData));
 
-            verify(libraryService).getBookCover("123");
+            verify(libraryService).getBookCover("123", TEST_USER_ID);
         }
     }
 
@@ -356,17 +362,17 @@ class BookControllerTest {
         void givenExistingBook_whenGettingContent_thenReturnsTokenizedContent() throws Exception {
             // Given
             BookContentResponse content = createBookContentResponse();
-            when(libraryService.getBookContent("123")).thenReturn(content);
+            when(libraryService.getBookContent("123", TEST_USER_ID)).thenReturn(content);
 
             // When & Then
-            mockMvc.perform(get("/api/books/123/content"))
+            mockMvc.perform(get("/api/books/123/content").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.bookHash").value("sha256:abc123def456"))
                     .andExpect(jsonPath("$.totalTokens").value(2))
                     .andExpect(jsonPath("$.chapters", hasSize(1)));
 
-            verify(libraryService).getBookContent("123");
+            verify(libraryService).getBookContent("123", TEST_USER_ID);
         }
 
         @Test
@@ -374,10 +380,10 @@ class BookControllerTest {
         void givenBookContent_whenGetting_thenReturnsCompleteTokenStructure() throws Exception {
             // Given
             BookContentResponse content = createBookContentResponse();
-            when(libraryService.getBookContent("123")).thenReturn(content);
+            when(libraryService.getBookContent("123", TEST_USER_ID)).thenReturn(content);
 
             // When & Then
-            mockMvc.perform(get("/api/books/123/content"))
+            mockMvc.perform(get("/api/books/123/content").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.chapters[0].chapterId").value("chapter-1"))
                     .andExpect(jsonPath("$.chapters[0].title").value("Introduction"))
@@ -416,10 +422,10 @@ class BookControllerTest {
                     .chapters(List.of(chapter1, chapter2))
                     .totalTokens(2)
                     .build();
-            when(libraryService.getBookContent("123")).thenReturn(content);
+            when(libraryService.getBookContent("123", TEST_USER_ID)).thenReturn(content);
 
             // When & Then
-            mockMvc.perform(get("/api/books/123/content"))
+            mockMvc.perform(get("/api/books/123/content").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.chapters", hasSize(2)))
                     .andExpect(jsonPath("$.chapters[0].title").value("Chapter One"))
@@ -449,10 +455,10 @@ class BookControllerTest {
                     .chapters(List.of(chapter))
                     .totalTokens(3)
                     .build();
-            when(libraryService.getBookContent("123")).thenReturn(content);
+            when(libraryService.getBookContent("123", TEST_USER_ID)).thenReturn(content);
 
             // When & Then
-            mockMvc.perform(get("/api/books/123/content"))
+            mockMvc.perform(get("/api/books/123/content").with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.chapters[0].tokens[0].delayMs").value(0))
                     .andExpect(jsonPath("$.chapters[0].tokens[1].delayMs").value(100))

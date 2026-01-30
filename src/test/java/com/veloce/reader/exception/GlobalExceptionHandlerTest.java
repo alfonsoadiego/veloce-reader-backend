@@ -17,8 +17,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -53,11 +56,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given book not found when getting book then returns 404 with BOOK_NOT_FOUND code")
         void givenBookNotFound_whenGettingBook_thenReturns404() throws Exception {
             // Given
-            when(libraryService.getBook("nonexistent"))
+            when(libraryService.getBook(eq("nonexistent"), anyString()))
                     .thenThrow(new BookNotFoundException("nonexistent"));
 
             // When & Then
-            mockMvc.perform(get("/api/books/nonexistent"))
+            mockMvc.perform(get("/api/books/nonexistent").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"))
@@ -70,10 +73,10 @@ class GlobalExceptionHandlerTest {
         void givenBookNotFound_whenDeleting_thenReturns404() throws Exception {
             // Given
             doThrow(new BookNotFoundException("deleted"))
-                    .when(libraryService).deleteBook("deleted");
+                    .when(libraryService).deleteBook(eq("deleted"), anyString());
 
             // When & Then
-            mockMvc.perform(delete("/api/books/deleted"))
+            mockMvc.perform(delete("/api/books/deleted").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"));
         }
@@ -82,11 +85,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given book not found when getting cover then returns 404")
         void givenBookNotFound_whenGettingCover_thenReturns404() throws Exception {
             // Given
-            when(libraryService.getBookCover("missing"))
+            when(libraryService.getBookCover(eq("missing"), anyString()))
                     .thenThrow(new BookNotFoundException("missing"));
 
             // When & Then
-            mockMvc.perform(get("/api/books/missing/cover"))
+            mockMvc.perform(get("/api/books/missing/cover").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"));
         }
@@ -95,11 +98,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given book not found when getting content then returns 404")
         void givenBookNotFound_whenGettingContent_thenReturns404() throws Exception {
             // Given
-            when(libraryService.getBookContent("missing"))
+            when(libraryService.getBookContent(eq("missing"), anyString()))
                     .thenThrow(new BookNotFoundException("missing"));
 
             // When & Then
-            mockMvc.perform(get("/api/books/missing/content"))
+            mockMvc.perform(get("/api/books/missing/content").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"));
         }
@@ -113,12 +116,13 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given duplicate book when uploading then returns 409 with BOOK_DUPLICATE code")
         void givenDuplicateBook_whenUploading_thenReturns409() throws Exception {
             // Given
-            when(libraryService.uploadBook(any()))
+            when(libraryService.uploadBook(any(), anyString()))
                     .thenThrow(new BookDuplicateException("sha256:abc123"));
 
             // When & Then
             mockMvc.perform(multipart("/api/books/upload")
-                            .file("file", "test content".getBytes()))
+                            .file("file", "test content".getBytes())
+                            .with(jwt()))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("BOOK_DUPLICATE"))
                     .andExpect(jsonPath("$.message").value("Book already exists"));
@@ -133,12 +137,13 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given invalid epub when uploading then returns 400 with INVALID_EPUB code")
         void givenInvalidEpub_whenUploading_thenReturns400() throws Exception {
             // Given
-            when(libraryService.uploadBook(any()))
+            when(libraryService.uploadBook(any(), anyString()))
                     .thenThrow(new InvalidEpubException("Invalid file format: expected EPUB"));
 
             // When & Then
             mockMvc.perform(multipart("/api/books/upload")
-                            .file("file", "not an epub".getBytes()))
+                            .file("file", "not an epub".getBytes())
+                            .with(jwt()))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_EPUB"))
                     .andExpect(jsonPath("$.message").value("Invalid file format: expected EPUB"));
@@ -148,12 +153,13 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given corrupt epub when uploading then returns 400")
         void givenCorruptEpub_whenUploading_thenReturns400() throws Exception {
             // Given
-            when(libraryService.uploadBook(any()))
+            when(libraryService.uploadBook(any(), anyString()))
                     .thenThrow(new InvalidEpubException("Failed to parse EPUB: corrupted container"));
 
             // When & Then
             mockMvc.perform(multipart("/api/books/upload")
-                            .file("file", "corrupt data".getBytes()))
+                            .file("file", "corrupt data".getBytes())
+                            .with(jwt()))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_EPUB"));
         }
@@ -170,10 +176,10 @@ class GlobalExceptionHandlerTest {
         void givenProgressNotFound_whenDeleting_thenReturns404() throws Exception {
             // Given
             doThrow(new ProgressNotFoundException("book-123"))
-                    .when(readingProgressService).deleteProgress("book-123");
+                    .when(readingProgressService).deleteProgress(eq("book-123"), anyString());
 
             // When & Then
-            mockMvc.perform(delete("/api/reader/book-123/progress"))
+            mockMvc.perform(delete("/api/reader/book-123/progress").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("PROGRESS_NOT_FOUND"))
                     .andExpect(jsonPath("$.message").value("Reading progress not found"));
@@ -190,11 +196,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given not configured when getting catalog then returns 400 with OPDS_NOT_CONFIGURED code")
         void givenNotConfigured_whenGettingCatalog_thenReturns400() throws Exception {
             // Given
-            when(opdsClientService.getCatalog(any()))
+            when(opdsClientService.getCatalog(any(), anyString()))
                     .thenThrow(new OPDSNotConfiguredException());
 
             // When & Then
-            mockMvc.perform(get("/api/opds/catalog"))
+            mockMvc.perform(get("/api/opds/catalog").with(jwt()))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("OPDS_NOT_CONFIGURED"));
         }
@@ -208,11 +214,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given connection error when getting catalog then returns 502 with OPDS_CONNECTION_ERROR code")
         void givenConnectionError_whenGettingCatalog_thenReturns502() throws Exception {
             // Given
-            when(opdsClientService.getCatalog(any()))
+            when(opdsClientService.getCatalog(any(), anyString()))
                     .thenThrow(new OPDSConnectionException("Connection refused", "https://example.com/opds"));
 
             // When & Then
-            mockMvc.perform(get("/api/opds/catalog"))
+            mockMvc.perform(get("/api/opds/catalog").with(jwt()))
                     .andExpect(status().isBadGateway())
                     .andExpect(jsonPath("$.code").value("OPDS_CONNECTION_ERROR"));
         }
@@ -221,11 +227,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given 401 error when getting catalog then returns 401")
         void given401Error_whenGettingCatalog_thenReturns401() throws Exception {
             // Given
-            when(opdsClientService.getCatalog(any()))
+            when(opdsClientService.getCatalog(any(), anyString()))
                     .thenThrow(new OPDSConnectionException("Unauthorized", "https://example.com/opds", 401));
 
             // When & Then
-            mockMvc.perform(get("/api/opds/catalog"))
+            mockMvc.perform(get("/api/opds/catalog").with(jwt()))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("OPDS_CONNECTION_ERROR"));
         }
@@ -239,11 +245,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given parse error when getting catalog then returns 502 with OPDS_PARSE_ERROR code")
         void givenParseError_whenGettingCatalog_thenReturns502() throws Exception {
             // Given
-            when(opdsClientService.getCatalog(any()))
+            when(opdsClientService.getCatalog(any(), anyString()))
                     .thenThrow(new OPDSParseException("Invalid XML", "https://example.com/opds"));
 
             // When & Then
-            mockMvc.perform(get("/api/opds/catalog"))
+            mockMvc.perform(get("/api/opds/catalog").with(jwt()))
                     .andExpect(status().isBadGateway())
                     .andExpect(jsonPath("$.code").value("OPDS_PARSE_ERROR"))
                     .andExpect(jsonPath("$.message").value("Failed to parse OPDS feed: Invalid XML"));
@@ -258,11 +264,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given entry not found when getting entry then returns 404 with OPDS_ENTRY_NOT_FOUND code")
         void givenEntryNotFound_whenGettingEntry_thenReturns404() throws Exception {
             // Given
-            when(opdsClientService.getEntry("nonexistent"))
+            when(opdsClientService.getEntry(eq("nonexistent"), anyString()))
                     .thenThrow(new OPDSEntryNotFoundException("nonexistent"));
 
             // When & Then
-            mockMvc.perform(get("/api/opds/entry/nonexistent"))
+            mockMvc.perform(get("/api/opds/entry/nonexistent").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("OPDS_ENTRY_NOT_FOUND"));
         }
@@ -271,11 +277,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given entry not found when importing then returns 404")
         void givenEntryNotFound_whenImporting_thenReturns404() throws Exception {
             // Given
-            when(opdsClientService.importBook("nonexistent"))
+            when(opdsClientService.importBook(eq("nonexistent"), anyString()))
                     .thenThrow(new OPDSEntryNotFoundException("nonexistent"));
 
             // When & Then
-            mockMvc.perform(post("/api/opds/import/nonexistent"))
+            mockMvc.perform(post("/api/opds/import/nonexistent").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("OPDS_ENTRY_NOT_FOUND"));
         }
@@ -291,11 +297,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given unexpected error when getting books then returns 500 with INTERNAL_ERROR code")
         void givenUnexpectedError_whenGettingBooks_thenReturns500() throws Exception {
             // Given
-            when(libraryService.getAllBooks())
+            when(libraryService.getAllBooks(anyString()))
                     .thenThrow(new RuntimeException("Database connection failed"));
 
             // When & Then
-            mockMvc.perform(get("/api/books"))
+            mockMvc.perform(get("/api/books").with(jwt()))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                     .andExpect(jsonPath("$.message").value("An unexpected error occurred"));
@@ -306,10 +312,10 @@ class GlobalExceptionHandlerTest {
         void givenServiceError_whenDeletingBook_thenReturns500() throws Exception {
             // Given
             doThrow(new RuntimeException("Storage error"))
-                    .when(libraryService).deleteBook("123");
+                    .when(libraryService).deleteBook(eq("123"), anyString());
 
             // When & Then
-            mockMvc.perform(delete("/api/books/123"))
+            mockMvc.perform(delete("/api/books/123").with(jwt()))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
         }
@@ -325,11 +331,11 @@ class GlobalExceptionHandlerTest {
         @DisplayName("given any error then response contains message code and timestamp")
         void givenAnyError_thenResponseContainsMessageCodeAndTimestamp() throws Exception {
             // Given
-            when(libraryService.getBook("test"))
+            when(libraryService.getBook(eq("test"), anyString()))
                     .thenThrow(new BookNotFoundException("test"));
 
             // When & Then
-            mockMvc.perform(get("/api/books/test"))
+            mockMvc.perform(get("/api/books/test").with(jwt()))
                     .andExpect(status().isNotFound())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.message").isString())

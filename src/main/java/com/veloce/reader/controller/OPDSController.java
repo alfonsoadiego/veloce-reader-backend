@@ -5,6 +5,7 @@ import com.veloce.reader.dto.response.OPDSCatalogResponse;
 import com.veloce.reader.dto.response.OPDSConfigResponse;
 import com.veloce.reader.dto.response.OPDSEntryResponse;
 import com.veloce.reader.service.OPDSClientService;
+import com.veloce.reader.util.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +49,8 @@ public class OPDSController {
     @PostMapping("/configure")
     public ResponseEntity<OPDSConfigResponse> configure(@Valid @RequestBody OPDSConfigRequest request) {
         log.info("Received OPDS configuration request for URL: {}", request.getUrl());
-        OPDSConfigResponse response = opdsClientService.configure(request);
+        String userId = SecurityUtils.getCurrentUserId();
+        OPDSConfigResponse response = opdsClientService.configure(request, userId);
         return ResponseEntity.ok(response);
     }
 
@@ -59,7 +61,8 @@ public class OPDSController {
      */
     @GetMapping("/configuration")
     public ResponseEntity<OPDSConfigResponse> getConfiguration() {
-        OPDSConfigResponse response = opdsClientService.getConfiguration();
+        String userId = SecurityUtils.getCurrentUserId();
+        OPDSConfigResponse response = opdsClientService.getConfiguration(userId);
         return ResponseEntity.ok(response);
     }
 
@@ -71,7 +74,8 @@ public class OPDSController {
     @DeleteMapping("/configuration")
     public ResponseEntity<Void> clearConfiguration() {
         log.info("Clearing OPDS configuration");
-        opdsClientService.clearConfiguration();
+        String userId = SecurityUtils.getCurrentUserId();
+        opdsClientService.clearConfiguration(userId);
         return ResponseEntity.noContent().build();
     }
 
@@ -85,7 +89,8 @@ public class OPDSController {
     public ResponseEntity<OPDSCatalogResponse> getCatalog(
             @RequestParam(required = false) String path) {
         log.debug("Fetching OPDS catalog, path: {}", path);
-        OPDSCatalogResponse response = opdsClientService.getCatalog(path);
+        String userId = SecurityUtils.getCurrentUserId();
+        OPDSCatalogResponse response = opdsClientService.getCatalog(path, userId);
         return ResponseEntity.ok(response);
     }
 
@@ -98,7 +103,8 @@ public class OPDSController {
     @GetMapping("/search")
     public ResponseEntity<OPDSCatalogResponse> search(@RequestParam String q) {
         log.debug("Searching OPDS catalog with query: {}", q);
-        OPDSCatalogResponse response = opdsClientService.search(q);
+        String userId = SecurityUtils.getCurrentUserId();
+        OPDSCatalogResponse response = opdsClientService.search(q, userId);
         return ResponseEntity.ok(response);
     }
 
@@ -111,7 +117,8 @@ public class OPDSController {
     @GetMapping("/entry/{id}")
     public ResponseEntity<OPDSEntryResponse> getEntry(@PathVariable String id) {
         log.debug("Fetching OPDS entry: {}", id);
-        OPDSEntryResponse response = opdsClientService.getEntry(id);
+        String userId = SecurityUtils.getCurrentUserId();
+        OPDSEntryResponse response = opdsClientService.getEntry(id, userId);
         return ResponseEntity.ok(response);
     }
 
@@ -124,12 +131,14 @@ public class OPDSController {
     @PostMapping("/import/{id}")
     public ResponseEntity<Map<String, String>> importBook(@PathVariable String id) {
         log.info("Importing book from OPDS: {}", id);
-        String bookId = opdsClientService.importBook(id);
+        String userId = SecurityUtils.getCurrentUserId();
+        String bookId = opdsClientService.importBook(id, userId);
         return ResponseEntity.ok(Map.of("bookId", bookId));
     }
 
     /**
      * Test connection to an OPDS server without saving configuration.
+     * Note: testConnection does not need userId as it's a stateless operation.
      *
      * @param request OPDS configuration to test
      * @return Response indicating whether connection was successful
@@ -166,8 +175,9 @@ public class OPDSController {
     @GetMapping("/cover")
     public ResponseEntity<byte[]> getCover(@RequestParam String url) {
         log.debug("Proxying OPDS cover: {}", url);
+        String userId = SecurityUtils.getCurrentUserId();
         try {
-            byte[] coverData = opdsClientService.fetchCover(url);
+            byte[] coverData = opdsClientService.fetchCover(url, userId);
 
             // Determine media type from URL
             MediaType mediaType = MediaType.IMAGE_JPEG;

@@ -20,6 +20,7 @@ import java.time.Instant;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -41,6 +42,7 @@ class ReaderControllerTest {
     @MockBean
     private ReadingProgressService readingProgressService;
 
+    private static final String TEST_USER_ID = "test-user-id";
     private static final String BOOK_ID = "test-book-123";
     private static final String CHAPTER_ID = "chapter-1";
     private static final Instant LAST_READ_AT = Instant.parse("2024-01-15T10:30:00Z");
@@ -78,10 +80,11 @@ class ReaderControllerTest {
         void givenExistingProgress_whenGetting_thenReturnsProgress() throws Exception {
             // Given
             ReadingProgressResponse response = createProgressResponse(500, 25.5);
-            when(readingProgressService.getProgress(BOOK_ID)).thenReturn(response);
+            when(readingProgressService.getProgress(BOOK_ID, TEST_USER_ID)).thenReturn(response);
 
             // When & Then
-            mockMvc.perform(get("/api/reader/{bookId}/progress", BOOK_ID))
+            mockMvc.perform(get("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.bookId").value(BOOK_ID))
@@ -92,7 +95,7 @@ class ReaderControllerTest {
                     .andExpect(jsonPath("$.estimatedMinutesRemaining").value(15))
                     .andExpect(jsonPath("$.lastReadAt").isNotEmpty());
 
-            verify(readingProgressService).getProgress(BOOK_ID);
+            verify(readingProgressService).getProgress(BOOK_ID, TEST_USER_ID);
         }
 
         @Test
@@ -108,10 +111,11 @@ class ReaderControllerTest {
                     .estimatedMinutesRemaining(60)
                     .lastReadAt(Instant.now())
                     .build();
-            when(readingProgressService.getProgress(BOOK_ID)).thenReturn(newProgress);
+            when(readingProgressService.getProgress(BOOK_ID, TEST_USER_ID)).thenReturn(newProgress);
 
             // When & Then
-            mockMvc.perform(get("/api/reader/{bookId}/progress", BOOK_ID))
+            mockMvc.perform(get("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.bookId").value(BOOK_ID))
                     .andExpect(jsonPath("$.position").value(0))
@@ -131,10 +135,11 @@ class ReaderControllerTest {
                     .estimatedMinutesRemaining(0)
                     .lastReadAt(LAST_READ_AT)
                     .build();
-            when(readingProgressService.getProgress(BOOK_ID)).thenReturn(response);
+            when(readingProgressService.getProgress(BOOK_ID, TEST_USER_ID)).thenReturn(response);
 
             // When & Then
-            mockMvc.perform(get("/api/reader/{bookId}/progress", BOOK_ID))
+            mockMvc.perform(get("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.percentage").value(100.0))
                     .andExpect(jsonPath("$.estimatedMinutesRemaining").value(0));
@@ -154,14 +159,15 @@ class ReaderControllerTest {
                     .estimatedMinutesRemaining(20)
                     .lastReadAt(LAST_READ_AT)
                     .build();
-            when(readingProgressService.getProgress(uuid)).thenReturn(response);
+            when(readingProgressService.getProgress(uuid, TEST_USER_ID)).thenReturn(response);
 
             // When & Then
-            mockMvc.perform(get("/api/reader/{bookId}/progress", uuid))
+            mockMvc.perform(get("/api/reader/{bookId}/progress", uuid)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.bookId").value(uuid));
 
-            verify(readingProgressService).getProgress(uuid);
+            verify(readingProgressService).getProgress(uuid, TEST_USER_ID);
         }
     }
 
@@ -177,11 +183,12 @@ class ReaderControllerTest {
             // Given
             UpdateProgressRequest request = createUpdateRequest(100, CHAPTER_ID, 300);
             ReadingProgressResponse response = createProgressResponse(100, 10.0);
-            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class)))
+            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(response);
 
             // When & Then
             mockMvc.perform(put("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -189,7 +196,7 @@ class ReaderControllerTest {
                     .andExpect(jsonPath("$.position").value(100))
                     .andExpect(jsonPath("$.wpm").value(300));
 
-            verify(readingProgressService).updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class));
+            verify(readingProgressService).updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class), eq(TEST_USER_ID));
         }
 
         @Test
@@ -198,11 +205,12 @@ class ReaderControllerTest {
             // Given
             UpdateProgressRequest request = createUpdateRequest(0, CHAPTER_ID, 300);
             ReadingProgressResponse response = createProgressResponse(0, 0.0);
-            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class)))
+            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(response);
 
             // When & Then
             mockMvc.perform(put("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -215,19 +223,14 @@ class ReaderControllerTest {
             // Given
             UpdateProgressRequest request = createUpdateRequest(100, CHAPTER_ID, 50);
             ReadingProgressResponse response = ReadingProgressResponse.builder()
-                    .bookId(BOOK_ID)
-                    .position(100)
-                    .chapterId(CHAPTER_ID)
-                    .percentage(10.0)
-                    .wpm(50)
-                    .estimatedMinutesRemaining(100)
-                    .lastReadAt(LAST_READ_AT)
-                    .build();
-            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class)))
+                    .bookId(BOOK_ID).position(100).chapterId(CHAPTER_ID).percentage(10.0)
+                    .wpm(50).estimatedMinutesRemaining(100).lastReadAt(LAST_READ_AT).build();
+            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(response);
 
             // When & Then
             mockMvc.perform(put("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -240,19 +243,14 @@ class ReaderControllerTest {
             // Given
             UpdateProgressRequest request = createUpdateRequest(100, CHAPTER_ID, 1000);
             ReadingProgressResponse response = ReadingProgressResponse.builder()
-                    .bookId(BOOK_ID)
-                    .position(100)
-                    .chapterId(CHAPTER_ID)
-                    .percentage(10.0)
-                    .wpm(1000)
-                    .estimatedMinutesRemaining(5)
-                    .lastReadAt(LAST_READ_AT)
-                    .build();
-            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class)))
+                    .bookId(BOOK_ID).position(100).chapterId(CHAPTER_ID).percentage(10.0)
+                    .wpm(1000).estimatedMinutesRemaining(5).lastReadAt(LAST_READ_AT).build();
+            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(response);
 
             // When & Then
             mockMvc.perform(put("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -265,19 +263,14 @@ class ReaderControllerTest {
             // Given
             UpdateProgressRequest request = createUpdateRequest(500, "chapter-5", 350);
             ReadingProgressResponse response = ReadingProgressResponse.builder()
-                    .bookId(BOOK_ID)
-                    .position(500)
-                    .chapterId("chapter-5")
-                    .percentage(50.0)
-                    .wpm(350)
-                    .estimatedMinutesRemaining(10)
-                    .lastReadAt(LAST_READ_AT)
-                    .build();
-            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class)))
+                    .bookId(BOOK_ID).position(500).chapterId("chapter-5").percentage(50.0)
+                    .wpm(350).estimatedMinutesRemaining(10).lastReadAt(LAST_READ_AT).build();
+            when(readingProgressService.updateProgress(eq(BOOK_ID), any(UpdateProgressRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(response);
 
             // When & Then
             mockMvc.perform(put("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -287,7 +280,7 @@ class ReaderControllerTest {
                     req.getPosition() == 500 &&
                     "chapter-5".equals(req.getChapterId()) &&
                     req.getWpm() == 350
-            ));
+            ), eq(TEST_USER_ID));
         }
     }
 
@@ -301,14 +294,15 @@ class ReaderControllerTest {
         @DisplayName("given existing progress when deleting then returns no content")
         void givenExistingProgress_whenDeleting_thenReturnsNoContent() throws Exception {
             // Given
-            doNothing().when(readingProgressService).deleteProgress(BOOK_ID);
+            doNothing().when(readingProgressService).deleteProgress(BOOK_ID, TEST_USER_ID);
 
             // When & Then
-            mockMvc.perform(delete("/api/reader/{bookId}/progress", BOOK_ID))
+            mockMvc.perform(delete("/api/reader/{bookId}/progress", BOOK_ID)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isNoContent())
                     .andExpect(content().string(""));
 
-            verify(readingProgressService).deleteProgress(BOOK_ID);
+            verify(readingProgressService).deleteProgress(BOOK_ID, TEST_USER_ID);
         }
 
         @Test
@@ -316,13 +310,14 @@ class ReaderControllerTest {
         void givenUuidBookId_whenDeletingProgress_thenDeletesSuccessfully() throws Exception {
             // Given
             String uuid = "550e8400-e29b-41d4-a716-446655440000";
-            doNothing().when(readingProgressService).deleteProgress(uuid);
+            doNothing().when(readingProgressService).deleteProgress(uuid, TEST_USER_ID);
 
             // When & Then
-            mockMvc.perform(delete("/api/reader/{bookId}/progress", uuid))
+            mockMvc.perform(delete("/api/reader/{bookId}/progress", uuid)
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isNoContent());
 
-            verify(readingProgressService, times(1)).deleteProgress(uuid);
+            verify(readingProgressService, times(1)).deleteProgress(uuid, TEST_USER_ID);
         }
     }
 }

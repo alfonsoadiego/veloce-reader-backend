@@ -34,4 +34,12 @@ public interface ReadingProgressRepository extends JpaRepository<ReadingProgress
      * @return true if progress exists
      */
     boolean existsByBookId(String bookId);
+
+    // ============ User-scoped methods ============
+
+    Optional<ReadingProgress> findByBookIdAndUserId(String bookId, String userId);
+
+    void deleteByBookIdAndUserId(String bookId, String userId);
+
+    boolean existsByBookIdAndUserId(String bookId, String userId);
 }

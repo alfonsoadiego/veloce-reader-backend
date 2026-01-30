@@ -4,6 +4,7 @@ import com.veloce.reader.dto.response.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -42,6 +43,13 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(ex.getMessage(), "NOTE_NOT_FOUND"));
     }
 
+    @ExceptionHandler(EpubSecurityException.class)
+    public ResponseEntity<ErrorResponse> handleEpubSecurity(EpubSecurityException ex) {
+        log.warn("EPUB security violation: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.of(ex.getMessage(), "EPUB_SECURITY_VIOLATION"));
+    }
+
     @ExceptionHandler(InvalidEpubException.class)
     public ResponseEntity<ErrorResponse> handleInvalidEpub(InvalidEpubException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -61,6 +69,27 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                 .body(ErrorResponse.of("File size exceeds maximum limit", "FILE_TOO_LARGE"));
+    }
+
+    // ============ Security Exception Handlers ============
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+        log.warn("Access denied: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of("Access denied", "ACCESS_DENIED"));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException ex) {
+        if (ex.getMessage() != null && ex.getMessage().contains("security context")) {
+            log.warn("Unauthorized access attempt: {}", ex.getMessage());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ErrorResponse.of("Authentication required", "UNAUTHORIZED"));
+        }
+        log.error("Illegal state: {}", ex.getMessage(), ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ErrorResponse.of("An unexpected error occurred", "INTERNAL_ERROR"));
     }
 
     // ============ OPDS Exception Handlers ============

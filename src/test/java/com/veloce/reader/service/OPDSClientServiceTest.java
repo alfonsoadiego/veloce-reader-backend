@@ -35,6 +35,8 @@ import static org.mockito.Mockito.*;
 @DisplayName("OPDSClientService")
 class OPDSClientServiceTest {
 
+    private static final String TEST_USER = "test-user";
+
     private MockWebServer mockWebServer;
 
     @Mock
@@ -134,6 +136,7 @@ class OPDSClientServiceTest {
         return UserSettings.builder()
                 .opdsUrl(serverUrl)
                 .opdsEnabled(true)
+                .userId(TEST_USER)
                 .build();
     }
 
@@ -161,11 +164,11 @@ class OPDSClientServiceTest {
                     .password("testpass")
                     .serverName("My Calibre Server")
                     .build();
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(UserSettings.builder().build());
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(UserSettings.builder().userId(TEST_USER).build());
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            OPDSConfigResponse response = opdsClientService.configure(request);
+            OPDSConfigResponse response = opdsClientService.configure(request, TEST_USER);
 
             // Then
             assertThat(response.isConfigured()).isTrue();
@@ -183,11 +186,11 @@ class OPDSClientServiceTest {
             mockWebServer.enqueue(new MockResponse().setResponseCode(500));
             String serverUrl = mockWebServer.url("/opds").toString();
             OPDSConfigRequest request = OPDSConfigRequest.builder().url(serverUrl).build();
-            when(userSettingsRepository.getOrCreateSettings()).thenReturn(UserSettings.builder().build());
+            when(userSettingsRepository.getOrCreateSettings(TEST_USER)).thenReturn(UserSettings.builder().userId(TEST_USER).build());
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            OPDSConfigResponse response = opdsClientService.configure(request);
+            OPDSConfigResponse response = opdsClientService.configure(request, TEST_USER);
 
             // Then
             assertThat(response.isConfigured()).isFalse();
@@ -206,10 +209,10 @@ class OPDSClientServiceTest {
         @DisplayName("given no settings when getting configuration then returns unconfigured")
         void givenNoSettings_whenGettingConfiguration_thenReturnsUnconfigured() {
             // Given
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.empty());
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.empty());
 
             // When
-            OPDSConfigResponse response = opdsClientService.getConfiguration();
+            OPDSConfigResponse response = opdsClientService.getConfiguration(TEST_USER);
 
             // Then
             assertThat(response.isConfigured()).isFalse();
@@ -225,11 +228,12 @@ class OPDSClientServiceTest {
                     .opdsServerName("My Server")
                     .opdsUsername("user")
                     .opdsEnabled(true)
+                    .userId(TEST_USER)
                     .build();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(settings));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(settings));
 
             // When
-            OPDSConfigResponse response = opdsClientService.getConfiguration();
+            OPDSConfigResponse response = opdsClientService.getConfiguration(TEST_USER);
 
             // Then
             assertThat(response.isConfigured()).isTrue();
@@ -253,10 +257,10 @@ class OPDSClientServiceTest {
             String serverUrl = mockWebServer.url("/opds").toString();
             UserSettings settings = createConfiguredSettings(serverUrl);
             settings.setOpdsServerName("Test Server");
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(settings));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(settings));
 
             // When
-            OPDSCatalogResponse response = opdsClientService.getCatalog();
+            OPDSCatalogResponse response = opdsClientService.getCatalog(TEST_USER);
 
             // Then
             assertThat(response.getTitle()).isEqualTo("Calibre Library");
@@ -278,10 +282,10 @@ class OPDSClientServiceTest {
             // Given
             enqueueFeed(NAVIGATION_FEED);
             String serverUrl = mockWebServer.url("/opds").toString();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
 
             // When
-            OPDSCatalogResponse response = opdsClientService.getCatalog();
+            OPDSCatalogResponse response = opdsClientService.getCatalog(TEST_USER);
 
             // Then
             assertThat(response.getEntries()).isEmpty();
@@ -295,10 +299,10 @@ class OPDSClientServiceTest {
             // Given
             enqueueFeed(EMPTY_FEED);
             String serverUrl = mockWebServer.url("/opds").toString();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
 
             // When
-            OPDSCatalogResponse response = opdsClientService.getCatalog();
+            OPDSCatalogResponse response = opdsClientService.getCatalog(TEST_USER);
 
             // Then
             assertThat(response.getTitle()).isEqualTo("Empty Feed");
@@ -310,10 +314,10 @@ class OPDSClientServiceTest {
         @DisplayName("given no configuration when getting catalog then throws exception")
         void givenNoConfiguration_whenGettingCatalog_thenThrowsException() {
             // Given
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.empty());
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.empty());
 
             // When & Then
-            assertThatThrownBy(() -> opdsClientService.getCatalog())
+            assertThatThrownBy(() -> opdsClientService.getCatalog(TEST_USER))
                     .isInstanceOf(OPDSNotConfiguredException.class);
         }
 
@@ -323,10 +327,10 @@ class OPDSClientServiceTest {
             // Given
             enqueueFeed(SAMPLE_OPDS_FEED);
             String serverUrl = mockWebServer.url("/opds").toString();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
 
             // When
-            opdsClientService.getCatalog("/authors");
+            opdsClientService.getCatalog("/authors", TEST_USER);
 
             // Then
             var request = mockWebServer.takeRequest();
@@ -339,10 +343,10 @@ class OPDSClientServiceTest {
             // Given
             mockWebServer.enqueue(new MockResponse().setResponseCode(500));
             String serverUrl = mockWebServer.url("/opds").toString();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
 
             // When & Then
-            assertThatThrownBy(() -> opdsClientService.getCatalog())
+            assertThatThrownBy(() -> opdsClientService.getCatalog(TEST_USER))
                     .isInstanceOf(OPDSConnectionException.class)
                     .hasMessageContaining("500");
         }
@@ -355,10 +359,10 @@ class OPDSClientServiceTest {
                     .setBody("not valid xml")
                     .setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_XML_VALUE));
             String serverUrl = mockWebServer.url("/opds").toString();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
 
             // When & Then
-            assertThatThrownBy(() -> opdsClientService.getCatalog())
+            assertThatThrownBy(() -> opdsClientService.getCatalog(TEST_USER))
                     .isInstanceOf(OPDSParseException.class);
         }
 
@@ -373,11 +377,12 @@ class OPDSClientServiceTest {
                     .opdsUsername("testuser")
                     .opdsPassword("testpass")
                     .opdsEnabled(true)
+                    .userId(TEST_USER)
                     .build();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(settings));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(settings));
 
             // When
-            opdsClientService.getCatalog();
+            opdsClientService.getCatalog(TEST_USER);
 
             // Then
             var request = mockWebServer.takeRequest();
@@ -398,10 +403,10 @@ class OPDSClientServiceTest {
             enqueueFeed(SAMPLE_OPDS_FEED); // Root feed to find search link
             enqueueFeed(SAMPLE_OPDS_FEED); // Search results
             String serverUrl = mockWebServer.url("/opds").toString();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(createConfiguredSettings(serverUrl)));
 
             // When
-            opdsClientService.search("test query");
+            opdsClientService.search("test query", TEST_USER);
 
             // Then
             mockWebServer.takeRequest(); // Skip root feed request
@@ -461,12 +466,13 @@ class OPDSClientServiceTest {
                     .opdsPassword("pass")
                     .opdsServerName("Server")
                     .opdsEnabled(true)
+                    .userId(TEST_USER)
                     .build();
-            when(userSettingsRepository.getSettings()).thenReturn(Optional.of(settings));
+            when(userSettingsRepository.findByUserId(TEST_USER)).thenReturn(Optional.of(settings));
             when(userSettingsRepository.save(any(UserSettings.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
-            opdsClientService.clearConfiguration();
+            opdsClientService.clearConfiguration(TEST_USER);
 
             // Then
             verify(userSettingsRepository).save(argThat(s ->

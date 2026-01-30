@@ -24,6 +24,9 @@ public class ReadingProgress {
     private String id;
 
     @Column(nullable = false)
+    private String userId;
+
+    @Column(nullable = false)
     private String bookId;
 
     @Column(nullable = false)

@@ -2,6 +2,16 @@ spring:
   application:
     name: veloce-reader-integration-test
 
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.oauth2.resource.servlet.OAuth2ResourceServerAutoConfiguration
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/veloce-reader
+
   # Database configuration is handled by Testcontainers @ServiceConnection
   jpa:
     hibernate:

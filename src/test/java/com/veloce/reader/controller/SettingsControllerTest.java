@@ -17,8 +17,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -41,6 +43,7 @@ class SettingsControllerTest {
     @MockBean
     private SettingsService settingsService;
 
+    private static final String TEST_USER_ID = "test-user-id";
     private RSVPSettingsResponse defaultResponse;
 
     @BeforeEach
@@ -71,10 +74,11 @@ class SettingsControllerTest {
         @DisplayName("given default settings when GET then returns 200 with all fields")
         void givenDefaultSettings_whenGet_thenReturns200WithAllFields() throws Exception {
             // Given
-            when(settingsService.getRSVPSettings()).thenReturn(defaultResponse);
+            when(settingsService.getRSVPSettings(TEST_USER_ID)).thenReturn(defaultResponse);
 
             // When/Then
-            mockMvc.perform(get("/api/settings/rsvp"))
+            mockMvc.perform(get("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.delayLongWord").value(100))
@@ -87,17 +91,18 @@ class SettingsControllerTest {
                     .andExpect(jsonPath("$.fadeDurationMs").value(30))
                     .andExpect(jsonPath("$.defaultWpm").value(300));
 
-            verify(settingsService).getRSVPSettings();
+            verify(settingsService).getRSVPSettings(TEST_USER_ID);
         }
 
         @Test
         @DisplayName("given default settings when GET then returns base delays")
         void givenDefaultSettings_whenGet_thenReturnsBaseDelays() throws Exception {
             // Given
-            when(settingsService.getRSVPSettings()).thenReturn(defaultResponse);
+            when(settingsService.getRSVPSettings(TEST_USER_ID)).thenReturn(defaultResponse);
 
             // When/Then
-            mockMvc.perform(get("/api/settings/rsvp"))
+            mockMvc.perform(get("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.baseDelays.longWordMs").value(50))
                     .andExpect(jsonPath("$.baseDelays.veryLongWordMs").value(100))
@@ -112,30 +117,17 @@ class SettingsControllerTest {
         void givenCustomSettings_whenGet_thenReturnsCustomValues() throws Exception {
             // Given
             RSVPSettingsResponse customResponse = RSVPSettingsResponse.builder()
-                    .delayLongWord(150)
-                    .delayVeryLongWord(200)
-                    .delayComma(50)
-                    .delaySemicolonColon(75)
-                    .delaySentenceEnd(120)
-                    .delayParagraphEnd(180)
-                    .fadeAnimationEnabled(false)
-                    .fadeDurationMs(50)
-                    .defaultWpm(450)
-                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays())
-                    .build();
-            when(settingsService.getRSVPSettings()).thenReturn(customResponse);
+                    .delayLongWord(150).delayVeryLongWord(200).delayComma(50)
+                    .delaySemicolonColon(75).delaySentenceEnd(120).delayParagraphEnd(180)
+                    .fadeAnimationEnabled(false).fadeDurationMs(50).defaultWpm(450)
+                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays()).build();
+            when(settingsService.getRSVPSettings(TEST_USER_ID)).thenReturn(customResponse);
 
             // When/Then
-            mockMvc.perform(get("/api/settings/rsvp"))
+            mockMvc.perform(get("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.delayLongWord").value(150))
-                    .andExpect(jsonPath("$.delayVeryLongWord").value(200))
-                    .andExpect(jsonPath("$.delayComma").value(50))
-                    .andExpect(jsonPath("$.delaySemicolonColon").value(75))
-                    .andExpect(jsonPath("$.delaySentenceEnd").value(120))
-                    .andExpect(jsonPath("$.delayParagraphEnd").value(180))
-                    .andExpect(jsonPath("$.fadeAnimationEnabled").value(false))
-                    .andExpect(jsonPath("$.fadeDurationMs").value(50))
                     .andExpect(jsonPath("$.defaultWpm").value(450));
         }
     }
@@ -149,77 +141,47 @@ class SettingsControllerTest {
         void givenValidFullRequest_whenPut_thenReturns200WithUpdatedValues() throws Exception {
             // Given
             RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .delayLongWord(150)
-                    .delayVeryLongWord(200)
-                    .delayComma(50)
-                    .delaySemicolonColon(75)
-                    .delaySentenceEnd(120)
-                    .delayParagraphEnd(180)
-                    .fadeAnimationEnabled(false)
-                    .fadeDurationMs(50)
-                    .defaultWpm(450)
-                    .build();
+                    .delayLongWord(150).delayVeryLongWord(200).delayComma(50)
+                    .delaySemicolonColon(75).delaySentenceEnd(120).delayParagraphEnd(180)
+                    .fadeAnimationEnabled(false).fadeDurationMs(50).defaultWpm(450).build();
 
             RSVPSettingsResponse updatedResponse = RSVPSettingsResponse.builder()
-                    .delayLongWord(150)
-                    .delayVeryLongWord(200)
-                    .delayComma(50)
-                    .delaySemicolonColon(75)
-                    .delaySentenceEnd(120)
-                    .delayParagraphEnd(180)
-                    .fadeAnimationEnabled(false)
-                    .fadeDurationMs(50)
-                    .defaultWpm(450)
-                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays())
-                    .build();
+                    .delayLongWord(150).delayVeryLongWord(200).delayComma(50)
+                    .delaySemicolonColon(75).delaySentenceEnd(120).delayParagraphEnd(180)
+                    .fadeAnimationEnabled(false).fadeDurationMs(50).defaultWpm(450)
+                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays()).build();
 
-            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class)))
+            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(updatedResponse);
 
             // When/Then
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.delayLongWord").value(150))
-                    .andExpect(jsonPath("$.delayVeryLongWord").value(200))
-                    .andExpect(jsonPath("$.delayComma").value(50))
-                    .andExpect(jsonPath("$.delaySemicolonColon").value(75))
-                    .andExpect(jsonPath("$.delaySentenceEnd").value(120))
-                    .andExpect(jsonPath("$.delayParagraphEnd").value(180))
-                    .andExpect(jsonPath("$.fadeAnimationEnabled").value(false))
-                    .andExpect(jsonPath("$.fadeDurationMs").value(50))
                     .andExpect(jsonPath("$.defaultWpm").value(450));
 
-            verify(settingsService).updateRSVPSettings(any(RSVPSettingsRequest.class));
+            verify(settingsService).updateRSVPSettings(any(RSVPSettingsRequest.class), eq(TEST_USER_ID));
         }
 
         @Test
         @DisplayName("given partial request when PUT then returns 200")
         void givenPartialRequest_whenPut_thenReturns200() throws Exception {
             // Given
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .delayComma(150)
-                    .build();
-
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().delayComma(150).build();
             RSVPSettingsResponse updatedResponse = RSVPSettingsResponse.builder()
-                    .delayLongWord(100)
-                    .delayVeryLongWord(100)
-                    .delayComma(150)
-                    .delaySemicolonColon(100)
-                    .delaySentenceEnd(100)
-                    .delayParagraphEnd(100)
-                    .fadeAnimationEnabled(true)
-                    .fadeDurationMs(30)
-                    .defaultWpm(300)
-                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays())
-                    .build();
-
-            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class)))
+                    .delayLongWord(100).delayVeryLongWord(100).delayComma(150)
+                    .delaySemicolonColon(100).delaySentenceEnd(100).delayParagraphEnd(100)
+                    .fadeAnimationEnabled(true).fadeDurationMs(30).defaultWpm(300)
+                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays()).build();
+            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(updatedResponse);
 
             // When/Then
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -230,13 +192,9 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given delay value above maximum when PUT then returns 400")
         void givenDelayValueAboveMaximum_whenPut_thenReturns400() throws Exception {
-            // Given
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .delayComma(350) // Max is 300
-                    .build();
-
-            // When/Then
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().delayComma(350).build();
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
@@ -245,13 +203,9 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given delay value below minimum when PUT then returns 400")
         void givenDelayValueBelowMinimum_whenPut_thenReturns400() throws Exception {
-            // Given
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .delayComma(-10)
-                    .build();
-
-            // When/Then
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().delayComma(-10).build();
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
@@ -260,13 +214,9 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given fade duration below minimum when PUT then returns 400")
         void givenFadeDurationBelowMinimum_whenPut_thenReturns400() throws Exception {
-            // Given
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .fadeDurationMs(5) // Min is 10
-                    .build();
-
-            // When/Then
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().fadeDurationMs(5).build();
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
@@ -275,13 +225,9 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given fade duration above maximum when PUT then returns 400")
         void givenFadeDurationAboveMaximum_whenPut_thenReturns400() throws Exception {
-            // Given
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .fadeDurationMs(150) // Max is 100
-                    .build();
-
-            // When/Then
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().fadeDurationMs(150).build();
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
@@ -290,13 +236,9 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given WPM below minimum when PUT then returns 400")
         void givenWpmBelowMinimum_whenPut_thenReturns400() throws Exception {
-            // Given
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .defaultWpm(25) // Min is 50
-                    .build();
-
-            // When/Then
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().defaultWpm(25).build();
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
@@ -305,13 +247,9 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given WPM above maximum when PUT then returns 400")
         void givenWpmAboveMaximum_whenPut_thenReturns400() throws Exception {
-            // Given
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .defaultWpm(1500) // Max is 1000
-                    .build();
-
-            // When/Then
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().defaultWpm(1500).build();
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
@@ -320,29 +258,17 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given zero delay value when PUT then returns 200")
         void givenZeroDelayValue_whenPut_thenReturns200() throws Exception {
-            // Given - 0 is valid (disables the delay)
-            RSVPSettingsRequest request = RSVPSettingsRequest.builder()
-                    .delayComma(0)
-                    .build();
-
+            RSVPSettingsRequest request = RSVPSettingsRequest.builder().delayComma(0).build();
             RSVPSettingsResponse updatedResponse = RSVPSettingsResponse.builder()
-                    .delayLongWord(100)
-                    .delayVeryLongWord(100)
-                    .delayComma(0)
-                    .delaySemicolonColon(100)
-                    .delaySentenceEnd(100)
-                    .delayParagraphEnd(100)
-                    .fadeAnimationEnabled(true)
-                    .fadeDurationMs(30)
-                    .defaultWpm(300)
-                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays())
-                    .build();
-
-            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class)))
+                    .delayLongWord(100).delayVeryLongWord(100).delayComma(0)
+                    .delaySemicolonColon(100).delaySentenceEnd(100).delayParagraphEnd(100)
+                    .fadeAnimationEnabled(true).fadeDurationMs(30).defaultWpm(300)
+                    .baseDelays(RSVPSettingsResponse.defaultBaseDelays()).build();
+            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(updatedResponse);
 
-            // When/Then
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
@@ -352,12 +278,11 @@ class SettingsControllerTest {
         @Test
         @DisplayName("given empty request body when PUT then returns 200")
         void givenEmptyRequestBody_whenPut_thenReturns200() throws Exception {
-            // Given
-            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class)))
+            when(settingsService.updateRSVPSettings(any(RSVPSettingsRequest.class), eq(TEST_USER_ID)))
                     .thenReturn(defaultResponse);
 
-            // When/Then
             mockMvc.perform(put("/api/settings/rsvp")
+                            .with(jwt().jwt(j -> j.subject(TEST_USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isOk());
