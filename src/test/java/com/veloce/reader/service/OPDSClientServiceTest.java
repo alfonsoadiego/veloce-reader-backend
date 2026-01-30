@@ -46,6 +46,9 @@ class OPDSClientServiceTest {
     private LibraryService libraryService;
 
     @Mock
+    private EbookConversionService ebookConversionService;
+
+    @Mock
     private BookRepository bookRepository;
 
     private OPDSClientService opdsClientService;
@@ -122,7 +125,7 @@ class OPDSClientServiceTest {
     void setUp() throws IOException {
         mockWebServer = new MockWebServer();
         mockWebServer.start();
-        opdsClientService = new OPDSClientService(libraryService, bookRepository, userSettingsRepository, WebClient.builder());
+        opdsClientService = new OPDSClientService(libraryService, ebookConversionService, bookRepository, userSettingsRepository, WebClient.builder());
     }
 
     @AfterEach

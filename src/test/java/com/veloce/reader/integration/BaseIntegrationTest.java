@@ -1,9 +1,11 @@
 package com.veloce.reader.integration;
 
+import com.veloce.reader.integration.config.TestSecurityConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -12,11 +14,13 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 
 /**
  * Base class for integration tests.
- * Provides common setup including PostgreSQL container and TestRestTemplate.
+ * Provides common setup including PostgreSQL container, TestRestTemplate,
+ * and mock JWT security (TestSecurityConfig injects a fixed user for all requests).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 @ActiveProfiles("integration")
+@Import(TestSecurityConfig.class)
 public abstract class BaseIntegrationTest {
 
     @Container

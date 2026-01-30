@@ -48,6 +48,7 @@ import java.util.stream.IntStream;
 public class OPDSClientService {
 
     private final LibraryService libraryService;
+    private final EbookConversionService ebookConversionService;
     private final com.veloce.reader.repository.BookRepository bookRepository;
 
     private static final String ATOM_NS = "http://www.w3.org/2005/Atom";
@@ -312,20 +313,65 @@ public class OPDSClientService {
 
         OPDSEntryResponse entry = getEntry(entryId, userId);
 
-        // Find EPUB download link
-        OPDSEntryResponse.OPDSLink epubLink = entry.getDownloadLinks().stream()
+        // 1. Try EPUB link first (native format, no conversion needed)
+        Optional<OPDSEntryResponse.OPDSLink> epubLinkOpt = entry.getDownloadLinks().stream()
                 .filter(link -> link.getType() != null && link.getType().contains("epub"))
-                .findFirst()
-                .orElseThrow(() -> new OPDSEntryNotFoundException("No EPUB download link found for entry: " + entryId, entryId));
+                .findFirst();
 
-        log.info("Importing book from OPDS: {} - {}", entry.getTitle(), epubLink.getHref());
+        // 2. If no EPUB, try convertible formats (MOBI, AZW, AZW3, etc.)
+        Optional<OPDSEntryResponse.OPDSLink> convertibleLinkOpt = Optional.empty();
+        if (epubLinkOpt.isEmpty()) {
+            convertibleLinkOpt = entry.getDownloadLinks().stream()
+                    .filter(link -> link.getType() != null && ebookConversionService.canConvert(link.getType()))
+                    .findFirst();
+        }
 
-        // Download the EPUB file
-        byte[] epubData = downloadFile(
-                resolveUrl(settings.getOpdsUrl(), epubLink.getHref()),
-                settings.getOpdsUsername(),
-                settings.getOpdsPassword()
-        );
+        if (epubLinkOpt.isEmpty() && convertibleLinkOpt.isEmpty()) {
+            String availableTypes = entry.getDownloadLinks().stream()
+                    .map(OPDSEntryResponse.OPDSLink::getType)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.joining(", "));
+            String msg = "No compatible download format found for entry: " + entryId;
+            if (!availableTypes.isEmpty()) {
+                msg += ". Available formats: " + availableTypes;
+                if (!ebookConversionService.isAvailable()) {
+                    msg += ". Install Calibre to enable MOBI/AZW conversion.";
+                }
+            }
+            throw new OPDSEntryNotFoundException(msg, entryId);
+        }
+
+        byte[] epubData;
+
+        if (epubLinkOpt.isPresent()) {
+            // Direct EPUB download
+            OPDSEntryResponse.OPDSLink epubLink = epubLinkOpt.get();
+            log.info("Importing EPUB from OPDS: {} - {}", entry.getTitle(), epubLink.getHref());
+            epubData = downloadFile(
+                    resolveUrl(settings.getOpdsUrl(), epubLink.getHref()),
+                    settings.getOpdsUsername(),
+                    settings.getOpdsPassword()
+            );
+        } else {
+            // Download non-EPUB format and convert
+            OPDSEntryResponse.OPDSLink sourceLink = convertibleLinkOpt.get();
+            String sourceType = sourceLink.getType();
+            String extension = EbookConversionService.extensionForMimeType(sourceType);
+            String sourceFilename = entry.getTitle().replaceAll("[^a-zA-Z0-9.-]", "_") + extension;
+
+            log.info("Importing {} from OPDS (will convert to EPUB): {} - {}",
+                    sourceType, entry.getTitle(), sourceLink.getHref());
+
+            byte[] sourceData = downloadFile(
+                    resolveUrl(settings.getOpdsUrl(), sourceLink.getHref()),
+                    settings.getOpdsUsername(),
+                    settings.getOpdsPassword()
+            );
+
+            log.info("Downloaded {} ({} bytes), converting to EPUB...", sourceFilename, sourceData.length);
+            epubData = ebookConversionService.convertToEpub(sourceData, sourceFilename);
+            log.info("Conversion complete: {} → EPUB ({} bytes)", sourceFilename, epubData.length);
+        }
 
         // Download cover image if available
         byte[] coverData = null;
