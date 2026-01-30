@@ -24,6 +24,7 @@ import java.util.List;
  */
 @Configuration
 @EnableWebSecurity
+@org.springframework.context.annotation.Profile("!integration")
 public class SecurityConfig {
 
     @Value("${veloce.security.cors.allowed-origins:http://localhost:5173}")
